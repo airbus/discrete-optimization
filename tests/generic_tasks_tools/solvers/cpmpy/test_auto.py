@@ -85,16 +85,18 @@ class MySolution(
         super().__init__(problem)
         self.raw_sol = raw_sol
 
-    def get_end_time(self, task: Task) -> int:
-        return self.raw_sol.task_variables[task].end
-
-    def get_start_time(self, task: Task) -> int:
-        return self.raw_sol.task_variables[task].start
+    def get_subtasks_intervals(self, task: Task) -> list[tuple[int, int]]:
+        return [
+            (subtask.start, subtask.end)
+            for subtask in self.raw_sol.task_variables[task].subtasks
+        ]
 
     def get_mode(self, task: Task) -> int:
         return self.raw_sol.task_variables[task].mode
 
-    def is_allocated(self, task: Task, unary_resource: UnaryResource) -> bool:
+    def is_allocated_to_subtask(
+        self, task: Task, unary_resource: UnaryResource, i_subtask: int = 0
+    ) -> bool:
         return unary_resource in self.raw_sol.task_variables[task].allocated
 
     def copy(self) -> Solution:

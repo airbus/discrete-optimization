@@ -41,6 +41,9 @@ from discrete_optimization.generic_tasks_tools.objectives.objective_computer imp
 from discrete_optimization.generic_tasks_tools.objectives.soft_time_penalty import (
     SoftTimePenaltyComputer,
 )
+from discrete_optimization.generic_tasks_tools.preemptive import (
+    WithoutPreemptionSolution,
+)
 from discrete_optimization.generic_tools.do_problem import (
     ModeOptim,
     ObjectiveDoc,
@@ -139,6 +142,7 @@ class MultiskillRcpspSolution(
         NonRenewableResource,
         NoExclusionResource,
     ],
+    WithoutPreemptionSolution[Task],
 ):
     problem: MultiskillRcpspProblem
 
@@ -209,7 +213,13 @@ class MultiskillRcpspSolution(
         else:
             return []
 
-    def is_allocated(self, task: Task, unary_resource: UnaryResource) -> bool:
+    def is_allocated_to_subtask(
+        self, task: Task, unary_resource: UnaryResource, i_subtask: int = 0
+    ) -> bool:
+        if i_subtask > 0:
+            raise RuntimeError(
+                "You should use PreemptiveMultiskillRcpspSolution when tasks can be preempted."
+            )
         return (
             task in self.employee_usage
             and unary_resource in self.employee_usage[task]
@@ -220,8 +230,16 @@ class MultiskillRcpspSolution(
         return self.modes[task]
 
     def is_skill_used(
-        self, task: Task, unary_resource: UnaryResource, skill: Skill
+        self,
+        task: Task,
+        unary_resource: UnaryResource,
+        skill: Skill,
+        i_subtask: int = 0,
     ) -> bool:
+        if i_subtask > 0:
+            raise RuntimeError(
+                "You should use PreemptiveMultiskillRcpspSolution when tasks can be preempted."
+            )
         return (
             task in self.employee_usage
             and unary_resource in self.employee_usage[task]

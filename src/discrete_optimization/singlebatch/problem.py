@@ -7,8 +7,10 @@ from dataclasses import dataclass
 
 from discrete_optimization.generic_tasks_tools.allocation import (
     NoUnaryResource,
-    WithoutAllocationProblem,
-    WithoutAllocationSolution,
+)
+from discrete_optimization.generic_tasks_tools.allocation_preemptive import (
+    WithoutAllocationPreemptiveProblem,
+    WithoutAllocationPreemptiveSolution,
 )
 from discrete_optimization.generic_tasks_tools.batching import (
     BatchingProblem,
@@ -43,6 +45,9 @@ from discrete_optimization.generic_tasks_tools.objectives.objective_computer imp
 )
 from discrete_optimization.generic_tasks_tools.precedence import (
     WithoutPrecedenceProblem,
+)
+from discrete_optimization.generic_tasks_tools.preemptive import (
+    WithoutPreemptionSolution,
 )
 from discrete_optimization.generic_tasks_tools.skill import (
     NoSkill,
@@ -93,7 +98,8 @@ class BatchProcessingSolution(
     WithoutSkillSolution[
         Task, NoUnaryResource, NonSkillCumulativeResource, NoUnaryResource
     ],
-    WithoutAllocationSolution[Task],
+    WithoutAllocationPreemptiveSolution[Task],
+    WithoutPreemptionSolution[Task],
     SinglemodeSolution[Task],
     BatchingSolution[Task],
 ):
@@ -177,7 +183,7 @@ class SingleBatchProcessingProblem(
     WithoutCalendarResourceProblem[Task],
     WithoutCumulativeResourceProblem[Task, NoUnaryResource],
     WithoutNonRenewableResourceProblem[Task, NoUnaryResource],
-    WithoutAllocationProblem[Task],
+    WithoutAllocationPreemptiveProblem[Task],
     WithoutPrecedenceProblem[Task],
     BatchingProblem[Task],
 ):

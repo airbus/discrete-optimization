@@ -18,6 +18,7 @@ from discrete_optimization.generic_tasks_tools.generic_scheduling_impl import (
 from discrete_optimization.generic_tasks_tools.generic_scheduling_utils import (
     Objective,
     RawSolution,
+    SubTaskVariable,
     TaskVariable,
 )
 from discrete_optimization.generic_tasks_tools.multimode import ModeConstraintType
@@ -36,6 +37,9 @@ from discrete_optimization.generic_tasks_tools.objectives.mode_cost import (
 )
 from discrete_optimization.generic_tasks_tools.objectives.objective_computer import (
     ObjectiveComputer,
+)
+from discrete_optimization.generic_tasks_tools.objectives.preemptive import (
+    NbPreemptionsObjectiveComputer,
 )
 from discrete_optimization.generic_tasks_tools.objectives.resource_levels import (
     CalendarRenewableResourceLevelObjectiveComputer,
@@ -407,6 +411,72 @@ def problem_mode_constraints_conflicting():
     )
 
 
+@fixture
+def problem_preemptible():
+    return GenericSchedulingImplProblem(
+        horizon=12,
+        durations_per_mode={
+            "task-1": {
+                0: 2,
+                1: 3,
+            },
+            "task-2": {
+                0: 4,
+            },
+        },
+        nb_max_preemptions={
+            "task-1": 1,
+            "task-2": 0,
+        },
+        resource_consumptions={
+            "task-1": {
+                0: {
+                    "non_renewable_resource": 1,
+                    "worker": 1,
+                },
+                1: {
+                    "non_renewable_resource": 1,
+                    "worker": 1,
+                },
+            },
+            "task-2": {
+                0: {
+                    "cumulative_resource": 2,
+                },
+            },
+        },
+        successors={"task-1": {"task-2"}},
+        unary_resources={"worker1", "worker2"},
+        unary_resources_availabilities={
+            "worker1": [(1, 4)],
+            "worker2": [(3, 18)],
+        },
+        unary_resource_consumptions_dependent={
+            "task-1": {
+                0: {"cumulative_resource": {"worker1": 3, "worker2": 2}},
+                1: {"cumulative_resource": {"worker1": 2, "worker2": 1}},
+            }
+        },
+        non_skill_cumulative_resources={
+            "cumulative_resource": [
+                (1, 3, 2),
+                (3, 5, 1),
+                (5, 12, 2),
+            ],
+        },
+        skills={"worker"},
+        unary_resources_skills={"worker1": {"worker": 1}, "worker2": {"worker": 1}},
+        non_renewable_resources={
+            "non_renewable_resource": 1,
+        },
+        forbidden_intervals={"task-1": [(3, 4)]},
+        list_objective_computer=[
+            MakespanObjectiveComputer(weight_objective=1),
+            NbPreemptionsObjectiveComputer(),
+        ],
+    )
+
+
 def test_problem(problem_wo_skills, caplog):
     problem = problem_wo_skills
     sol = GenericSchedulingImplSolution(
@@ -414,10 +484,16 @@ def test_problem(problem_wo_skills, caplog):
         raw_sol=RawSolution(
             task_variables={
                 "task-1": TaskVariable(
-                    start=1, end=4, mode=1, allocated={"worker1": set()}
+                    subtasks=[
+                        SubTaskVariable(start=1, end=4, allocated={"worker1": set()})
+                    ],
+                    mode=1,
                 ),
                 "task-2": TaskVariable(
-                    start=5, end=9, mode=0, allocated={"worker2": set()}
+                    subtasks=[
+                        SubTaskVariable(start=5, end=9, allocated={"worker2": set()})
+                    ],
+                    mode=0,
                 ),
             }
         ),
@@ -437,10 +513,16 @@ def test_problem(problem_wo_skills, caplog):
         raw_sol=RawSolution(
             task_variables={
                 "task-1": TaskVariable(
-                    start=3, end=6, mode=1, allocated={"worker2": set()}
+                    subtasks=[
+                        SubTaskVariable(start=3, end=6, allocated={"worker2": set()})
+                    ],
+                    mode=1,
                 ),
                 "task-2": TaskVariable(
-                    start=6, end=10, mode=0, allocated={"worker2": set()}
+                    subtasks=[
+                        SubTaskVariable(start=6, end=10, allocated={"worker2": set()})
+                    ],
+                    mode=0,
                 ),
             }
         ),
@@ -456,13 +538,21 @@ def test_problem(problem_wo_skills, caplog):
         raw_sol=RawSolution(
             task_variables={
                 "task-1": TaskVariable(
-                    start=3,
-                    end=6,
+                    subtasks=[
+                        SubTaskVariable(
+                            start=3,
+                            end=6,
+                        )
+                    ],
                     mode=1,
                 ),
                 "task-2": TaskVariable(
-                    start=6,
-                    end=10,
+                    subtasks=[
+                        SubTaskVariable(
+                            start=6,
+                            end=10,
+                        )
+                    ],
                     mode=0,
                 ),
             }
@@ -479,10 +569,16 @@ def test_problem(problem_wo_skills, caplog):
         raw_sol=RawSolution(
             task_variables={
                 "task-1": TaskVariable(
-                    start=3, end=6, mode=1, allocated={"worker1": set()}
+                    subtasks=[
+                        SubTaskVariable(start=3, end=6, allocated={"worker1": set()})
+                    ],
+                    mode=1,
                 ),
                 "task-2": TaskVariable(
-                    start=6, end=10, mode=0, allocated={"worker1": set()}
+                    subtasks=[
+                        SubTaskVariable(start=6, end=10, allocated={"worker1": set()})
+                    ],
+                    mode=0,
                 ),
             }
         ),
@@ -497,10 +593,16 @@ def test_problem(problem_wo_skills, caplog):
         raw_sol=RawSolution(
             task_variables={
                 "task-1": TaskVariable(
-                    start=1, end=4, mode=1, allocated={"worker1": set()}
+                    subtasks=[
+                        SubTaskVariable(start=1, end=4, allocated={"worker1": set()})
+                    ],
+                    mode=1,
                 ),
                 "task-2": TaskVariable(
-                    start=4, end=8, mode=0, allocated={"worker2": set()}
+                    subtasks=[
+                        SubTaskVariable(start=4, end=8, allocated={"worker2": set()})
+                    ],
+                    mode=0,
                 ),
             }
         ),
@@ -515,10 +617,16 @@ def test_problem(problem_wo_skills, caplog):
         raw_sol=RawSolution(
             task_variables={
                 "task-1": TaskVariable(
-                    start=1, end=2, mode=1, allocated={"worker1": set()}
+                    subtasks=[
+                        SubTaskVariable(start=1, end=2, allocated={"worker1": set()})
+                    ],
+                    mode=1,
                 ),
                 "task-2": TaskVariable(
-                    start=5, end=9, mode=0, allocated={"worker2": set()}
+                    subtasks=[
+                        SubTaskVariable(start=5, end=9, allocated={"worker2": set()})
+                    ],
+                    mode=0,
                 ),
             }
         ),
@@ -535,10 +643,16 @@ def test_problem(problem_wo_skills, caplog):
         raw_sol=RawSolution(
             task_variables={
                 "task-1": TaskVariable(
-                    start=1, end=4, mode=1, allocated={"worker1": set()}
+                    subtasks=[
+                        SubTaskVariable(start=1, end=4, allocated={"worker1": set()})
+                    ],
+                    mode=1,
                 ),
                 "task-2": TaskVariable(
-                    start=4, end=8, mode=0, allocated={"worker2": set()}
+                    subtasks=[
+                        SubTaskVariable(start=4, end=8, allocated={"worker2": set()})
+                    ],
+                    mode=0,
                 ),
             }
         ),
@@ -606,8 +720,12 @@ def test_no_overlap(problem_no_overlap, caplog):
         problem=problem,
         raw_sol=RawSolution(
             task_variables={
-                "task-1": TaskVariable(start=1, end=3, mode=0),
-                "task-2": TaskVariable(start=2, end=6, mode=0),
+                "task-1": TaskVariable(
+                    subtasks=[SubTaskVariable(start=1, end=3)], mode=0
+                ),
+                "task-2": TaskVariable(
+                    subtasks=[SubTaskVariable(start=2, end=6)], mode=0
+                ),
             }
         ),
     )
@@ -621,8 +739,12 @@ def test_no_overlap(problem_no_overlap, caplog):
         problem=problem,
         raw_sol=RawSolution(
             task_variables={
-                "task-1": TaskVariable(start=4, end=6, mode=0),
-                "task-2": TaskVariable(start=0, end=4, mode=0),
+                "task-1": TaskVariable(
+                    subtasks=[SubTaskVariable(start=4, end=6)], mode=0
+                ),
+                "task-2": TaskVariable(
+                    subtasks=[SubTaskVariable(start=0, end=4)], mode=0
+                ),
             }
         ),
     )
@@ -636,8 +758,12 @@ def test_no_overlap(problem_no_overlap, caplog):
         problem=problem,
         raw_sol=RawSolution(
             task_variables={
-                "task-1": TaskVariable(start=1, end=3, mode=0),
-                "task-2": TaskVariable(start=3, end=7, mode=0),
+                "task-1": TaskVariable(
+                    subtasks=[SubTaskVariable(start=1, end=3)], mode=0
+                ),
+                "task-2": TaskVariable(
+                    subtasks=[SubTaskVariable(start=3, end=7)], mode=0
+                ),
             }
         ),
     )
@@ -646,8 +772,12 @@ def test_no_overlap(problem_no_overlap, caplog):
         problem=problem,
         raw_sol=RawSolution(
             task_variables={
-                "task-1": TaskVariable(start=7, end=9, mode=0),
-                "task-2": TaskVariable(start=3, end=7, mode=0),
+                "task-1": TaskVariable(
+                    subtasks=[SubTaskVariable(start=7, end=9)], mode=0
+                ),
+                "task-2": TaskVariable(
+                    subtasks=[SubTaskVariable(start=3, end=7)], mode=0
+                ),
             }
         ),
     )
@@ -660,8 +790,12 @@ def test_calendar_preemptive(problem_calendar_preemptive):
         problem=problem,
         raw_sol=RawSolution(
             task_variables={
-                "task-1": TaskVariable(start=0, end=2, mode=0),
-                "task-2": TaskVariable(start=0, end=6, mode=0),
+                "task-1": TaskVariable(
+                    subtasks=[SubTaskVariable(start=0, end=2)], mode=0
+                ),
+                "task-2": TaskVariable(
+                    subtasks=[SubTaskVariable(start=0, end=6)], mode=0
+                ),
             }
         ),
     )
@@ -672,8 +806,12 @@ def test_calendar_preemptive(problem_calendar_preemptive):
         problem=problem,
         raw_sol=RawSolution(
             task_variables={
-                "task-1": TaskVariable(start=0, end=2, mode=0),
-                "task-2": TaskVariable(start=0, end=4, mode=0),
+                "task-1": TaskVariable(
+                    subtasks=[SubTaskVariable(start=0, end=2)], mode=0
+                ),
+                "task-2": TaskVariable(
+                    subtasks=[SubTaskVariable(start=0, end=4)], mode=0
+                ),
             }
         ),
     )
@@ -692,9 +830,14 @@ def test_unary_resource_consumption_dependent(
         raw_sol=RawSolution(
             {
                 "task-1": TaskVariable(
-                    start=3, end=6, mode=1, allocated={"worker2": set()}
+                    subtasks=[
+                        SubTaskVariable(start=3, end=6, allocated={"worker2": set()})
+                    ],
+                    mode=1,
                 ),
-                "task-2": TaskVariable(start=6, end=10, mode=0, allocated={}),
+                "task-2": TaskVariable(
+                    subtasks=[SubTaskVariable(start=6, end=10, allocated={})], mode=0
+                ),
             }
         ),
     )
@@ -709,9 +852,14 @@ def test_unary_resource_consumption_dependent(
         raw_sol=RawSolution(
             {
                 "task-1": TaskVariable(
-                    start=3, end=4, mode=0, allocated={"worker1": set()}
+                    subtasks=[
+                        SubTaskVariable(start=3, end=4, allocated={"worker1": set()})
+                    ],
+                    mode=0,
                 ),
-                "task-2": TaskVariable(start=6, end=10, mode=0, allocated={}),
+                "task-2": TaskVariable(
+                    subtasks=[SubTaskVariable(start=6, end=10, allocated={})], mode=0
+                ),
             }
         ),
     )
@@ -730,9 +878,14 @@ def test_unary_nr_resource_consumption_dependent(
         raw_sol=RawSolution(
             {
                 "task-1": TaskVariable(
-                    start=3, end=6, mode=1, allocated={"worker2": set()}
+                    subtasks=[
+                        SubTaskVariable(start=3, end=6, allocated={"worker2": set()})
+                    ],
+                    mode=1,
                 ),
-                "task-2": TaskVariable(start=6, end=10, mode=0, allocated={}),
+                "task-2": TaskVariable(
+                    subtasks=[SubTaskVariable(start=6, end=10, allocated={})], mode=0
+                ),
             }
         ),
     )
@@ -749,9 +902,14 @@ def test_unary_nr_resource_consumption_dependent(
         raw_sol=RawSolution(
             {
                 "task-1": TaskVariable(
-                    start=3, end=6, mode=1, allocated={"worker1": set()}
+                    subtasks=[
+                        SubTaskVariable(start=3, end=6, allocated={"worker1": set()})
+                    ],
+                    mode=1,
                 ),
-                "task-2": TaskVariable(start=6, end=10, mode=0, allocated={}),
+                "task-2": TaskVariable(
+                    subtasks=[SubTaskVariable(start=6, end=10, allocated={})], mode=0
+                ),
             }
         ),
     )
@@ -764,9 +922,14 @@ def test_unary_nr_resource_consumption_dependent(
         raw_sol=RawSolution(
             {
                 "task-1": TaskVariable(
-                    start=3, end=4, mode=0, allocated={"worker1": set()}
+                    mode=0,
+                    subtasks=[
+                        SubTaskVariable(start=3, end=4, allocated={"worker1": set()})
+                    ],
                 ),
-                "task-2": TaskVariable(start=6, end=10, mode=0, allocated={}),
+                "task-2": TaskVariable(
+                    mode=0, subtasks=[SubTaskVariable(start=6, end=10, allocated={})]
+                ),
             }
         ),
     )
@@ -784,10 +947,20 @@ def test_forbidden_unary_resource_task_mode(
         raw_sol=RawSolution(
             {
                 "task-1": TaskVariable(
-                    start=3, end=6, mode=1, allocated={"worker2": {"worker"}}
+                    subtasks=[
+                        SubTaskVariable(
+                            start=3, end=6, allocated={"worker2": {"worker"}}
+                        )
+                    ],
+                    mode=1,
                 ),
                 "task-2": TaskVariable(
-                    start=6, end=10, mode=0, allocated={"worker1": {"worker"}}
+                    subtasks=[
+                        SubTaskVariable(
+                            start=6, end=10, allocated={"worker1": {"worker"}}
+                        )
+                    ],
+                    mode=0,
                 ),
             }
         ),
@@ -799,10 +972,20 @@ def test_forbidden_unary_resource_task_mode(
         raw_sol=RawSolution(
             {
                 "task-1": TaskVariable(
-                    start=3, end=6, mode=1, allocated={"worker2": {"worker"}}
+                    subtasks=[
+                        SubTaskVariable(
+                            start=3, end=6, allocated={"worker2": {"worker"}}
+                        )
+                    ],
+                    mode=1,
                 ),
                 "task-2": TaskVariable(
-                    start=6, end=10, mode=0, allocated={"worker2": {"worker"}}
+                    subtasks=[
+                        SubTaskVariable(
+                            start=6, end=10, allocated={"worker2": {"worker"}}
+                        )
+                    ],
+                    mode=0,
                 ),
             }
         ),
@@ -873,10 +1056,16 @@ def test_subproblem_from_partial_solution(caplog):
     partial_solution = RawSolution(
         task_variables={
             "task-1": TaskVariable(
-                start=3, end=6, mode=1, allocated={"worker2": set()}
+                subtasks=[
+                    SubTaskVariable(start=3, end=6, allocated={"worker2": set()})
+                ],
+                mode=1,
             ),
             "task-2": TaskVariable(
-                start=10, end=14, mode=0, allocated={"worker2": set()}
+                subtasks=[
+                    SubTaskVariable(start=10, end=14, allocated={"worker2": set()})
+                ],
+                mode=0,
             ),
         }
     )
@@ -893,7 +1082,10 @@ def test_subproblem_from_partial_solution(caplog):
         raw_sol=RawSolution(
             task_variables={
                 "task-3": TaskVariable(
-                    start=6, end=8, mode=0, allocated={"worker2": set()}
+                    subtasks=[
+                        SubTaskVariable(start=6, end=8, allocated={"worker2": set()})
+                    ],
+                    mode=0,
                 ),
             }
         ),
@@ -909,7 +1101,9 @@ def test_subproblem_from_partial_solution(caplog):
         problem=subproblem,
         raw_sol=RawSolution(
             task_variables={
-                "task-3": TaskVariable(start=5, end=7, mode=0, allocated={}),
+                "task-3": TaskVariable(
+                    subtasks=[SubTaskVariable(start=5, end=7, allocated={})], mode=0
+                ),
             }
         ),
     )
@@ -928,7 +1122,10 @@ def test_subproblem_from_partial_solution(caplog):
         raw_sol=RawSolution(
             task_variables={
                 "task-3": TaskVariable(
-                    start=11, end=13, mode=0, allocated={"worker2": set()}
+                    subtasks=[
+                        SubTaskVariable(start=11, end=13, allocated={"worker2": set()})
+                    ],
+                    mode=0,
                 ),
             }
         ),
@@ -947,7 +1144,9 @@ def test_subproblem_from_partial_solution(caplog):
         problem=subproblem,
         raw_sol=RawSolution(
             task_variables={
-                "task-3": TaskVariable(start=9, end=11, mode=1),
+                "task-3": TaskVariable(
+                    subtasks=[SubTaskVariable(start=9, end=11)], mode=1
+                ),
             }
         ),
     )
@@ -965,7 +1164,9 @@ def test_subproblem_from_partial_solution(caplog):
         problem=subproblem,
         raw_sol=RawSolution(
             task_variables={
-                "task-3": TaskVariable(start=9, end=11, mode=0),
+                "task-3": TaskVariable(
+                    subtasks=[SubTaskVariable(start=9, end=11)], mode=0
+                ),
             }
         ),
     )
@@ -983,7 +1184,9 @@ def test_subproblem_from_partial_solution(caplog):
         problem=subproblem,
         raw_sol=RawSolution(
             task_variables={
-                "task-3": TaskVariable(start=14, end=16, mode=0),
+                "task-3": TaskVariable(
+                    subtasks=[SubTaskVariable(start=14, end=16)], mode=0
+                ),
             }
         ),
     )
@@ -1003,7 +1206,7 @@ def test_subproblem_with_no_overlap_from_partial_solution(problem_no_overlap, ca
     # create subproblem
     partial_solution = RawSolution(
         task_variables={
-            "task-1": TaskVariable(start=1, end=3, mode=0),
+            "task-1": TaskVariable(subtasks=[SubTaskVariable(start=1, end=3)], mode=0),
         }
     )
     subproblem = problem.create_subproblem_from_partial_solution(partial_solution)
@@ -1013,7 +1216,9 @@ def test_subproblem_with_no_overlap_from_partial_solution(problem_no_overlap, ca
         problem=subproblem,
         raw_sol=RawSolution(
             task_variables={
-                "task-2": TaskVariable(start=3, end=7, mode=0),
+                "task-2": TaskVariable(
+                    subtasks=[SubTaskVariable(start=3, end=7)], mode=0
+                ),
             }
         ),
     )
@@ -1028,7 +1233,9 @@ def test_subproblem_with_no_overlap_from_partial_solution(problem_no_overlap, ca
         problem=subproblem,
         raw_sol=RawSolution(
             task_variables={
-                "task-2": TaskVariable(start=2, end=6, mode=0),
+                "task-2": TaskVariable(
+                    subtasks=[SubTaskVariable(start=2, end=6)], mode=0
+                ),
             }
         ),
     )
@@ -1062,9 +1269,15 @@ def test_mode_constraints_with_optional_task(
         problem=problem,
         raw_sol=RawSolution(
             task_variables={
-                "task-1": TaskVariable(start=0, end=3, mode=1),
-                "task-2": TaskVariable(start=5, end=9, mode=1),
-                "task-3": TaskVariable(start=10, end=11, mode=0),
+                "task-1": TaskVariable(
+                    subtasks=[SubTaskVariable(start=0, end=3)], mode=1
+                ),
+                "task-2": TaskVariable(
+                    subtasks=[SubTaskVariable(start=5, end=9)], mode=1
+                ),
+                "task-3": TaskVariable(
+                    subtasks=[SubTaskVariable(start=10, end=11)], mode=0
+                ),
             }
         ),
     )
@@ -1076,9 +1289,15 @@ def test_mode_constraints_with_optional_task(
         problem=problem,
         raw_sol=RawSolution(
             task_variables={
-                "task-1": TaskVariable(start=0, end=3, mode=1),
-                "task-2": TaskVariable(start=5, end=7, mode=0),  # Should be mode 1!
-                "task-3": TaskVariable(start=10, end=11, mode=0),
+                "task-1": TaskVariable(
+                    subtasks=[SubTaskVariable(start=0, end=3)], mode=1
+                ),
+                "task-2": TaskVariable(
+                    subtasks=[SubTaskVariable(start=5, end=7)], mode=0
+                ),  # Should be mode 1!
+                "task-3": TaskVariable(
+                    subtasks=[SubTaskVariable(start=10, end=11)], mode=0
+                ),
             }
         ),
     )
@@ -1093,9 +1312,15 @@ def test_mode_constraints_with_optional_task(
         problem=problem,
         raw_sol=RawSolution(
             task_variables={
-                "task-1": TaskVariable(start=0, end=3, mode=1),
-                "task-2": TaskVariable(start=5, end=9, mode=1),
-                "task-3": TaskVariable(start=10, end=12, mode=1),  # Should be mode 0!
+                "task-1": TaskVariable(
+                    subtasks=[SubTaskVariable(start=0, end=3)], mode=1
+                ),
+                "task-2": TaskVariable(
+                    subtasks=[SubTaskVariable(start=5, end=9)], mode=1
+                ),
+                "task-3": TaskVariable(
+                    subtasks=[SubTaskVariable(start=10, end=12)], mode=1
+                ),  # Should be mode 0!
             }
         ),
     )
@@ -1111,10 +1336,14 @@ def test_mode_constraints_with_optional_task(
         raw_sol=RawSolution(
             task_variables={
                 "task-1": TaskVariable(
-                    start=0, end=2, mode=0
+                    subtasks=[SubTaskVariable(start=0, end=2)], mode=0
                 ),  # mode 0, so constraint not active
-                "task-2": TaskVariable(start=5, end=7, mode=0),  # Can be any mode now
-                "task-3": TaskVariable(start=10, end=12, mode=1),  # Can be any mode now
+                "task-2": TaskVariable(
+                    subtasks=[SubTaskVariable(start=5, end=7)], mode=0
+                ),  # Can be any mode now
+                "task-3": TaskVariable(
+                    subtasks=[SubTaskVariable(start=10, end=12)], mode=1
+                ),  # Can be any mode now
             }
         ),
     )
@@ -1126,8 +1355,12 @@ def test_mode_constraints_with_optional_task(
         problem=problem,
         raw_sol=RawSolution(
             task_variables={
-                "task-2": TaskVariable(start=5, end=7, mode=0),
-                "task-3": TaskVariable(start=10, end=12, mode=1),
+                "task-2": TaskVariable(
+                    subtasks=[SubTaskVariable(start=5, end=7)], mode=0
+                ),
+                "task-3": TaskVariable(
+                    subtasks=[SubTaskVariable(start=10, end=12)], mode=1
+                ),
             }
         ),
     )
@@ -1157,8 +1390,12 @@ def test_mode_constraints_conflicting_with_optional_task(
         problem=problem,
         raw_sol=RawSolution(
             task_variables={
-                "task-1": TaskVariable(start=0, end=3, mode=1),
-                "task-2": TaskVariable(start=5, end=7, mode=0),
+                "task-1": TaskVariable(
+                    subtasks=[SubTaskVariable(start=0, end=3)], mode=1
+                ),
+                "task-2": TaskVariable(
+                    subtasks=[SubTaskVariable(start=5, end=7)], mode=0
+                ),
             }
         ),
     )
@@ -1173,8 +1410,12 @@ def test_mode_constraints_conflicting_with_optional_task(
         problem=problem,
         raw_sol=RawSolution(
             task_variables={
-                "task-1": TaskVariable(start=0, end=3, mode=1),
-                "task-2": TaskVariable(start=5, end=9, mode=1),
+                "task-1": TaskVariable(
+                    subtasks=[SubTaskVariable(start=0, end=3)], mode=1
+                ),
+                "task-2": TaskVariable(
+                    subtasks=[SubTaskVariable(start=5, end=9)], mode=1
+                ),
             }
         ),
     )
@@ -1189,7 +1430,9 @@ def test_mode_constraints_conflicting_with_optional_task(
         problem=problem,
         raw_sol=RawSolution(
             task_variables={
-                "task-2": TaskVariable(start=5, end=9, mode=1),  # Can be any mode now
+                "task-2": TaskVariable(
+                    subtasks=[SubTaskVariable(start=5, end=9)], mode=1
+                ),  # Can be any mode now
             }
         ),
     )
@@ -1202,10 +1445,119 @@ def test_mode_constraints_conflicting_with_optional_task(
         raw_sol=RawSolution(
             task_variables={
                 "task-1": TaskVariable(
-                    start=0, end=2, mode=0
+                    subtasks=[SubTaskVariable(start=0, end=2)], mode=0
                 ),  # mode 0, so constraints not active
-                "task-2": TaskVariable(start=5, end=7, mode=0),  # Can be any mode now
+                "task-2": TaskVariable(
+                    subtasks=[SubTaskVariable(start=5, end=7)], mode=0
+                ),  # Can be any mode now
             }
         ),
     )
     assert problem.satisfy(sol_task1_mode0)
+
+
+def test_problem_preemptible(problem_preemptible, caplog):
+    problem = problem_preemptible
+    assert problem.has_preemptible_tasks()
+
+    sol_without_preemption = GenericSchedulingImplSolution(
+        problem=problem,
+        raw_sol=RawSolution(
+            {
+                "task-1": TaskVariable(
+                    subtasks=[
+                        SubTaskVariable(
+                            start=5, end=7, allocated={"worker2": {"worker"}}
+                        )
+                    ],
+                    mode=0,
+                ),
+                "task-2": TaskVariable(
+                    subtasks=[SubTaskVariable(start=7, end=11, allocated={})], mode=0
+                ),
+            }
+        ),
+    )
+    assert problem.satisfy(sol_without_preemption)
+    kpis = problem.evaluate(sol_without_preemption)
+    assert kpis[Objective.NB_PREEMPTIONS] == 0
+
+    # task1 preempted
+    sol_preempted = GenericSchedulingImplSolution(
+        problem=problem,
+        raw_sol=RawSolution(
+            {
+                "task-1": TaskVariable(
+                    subtasks=[
+                        SubTaskVariable(
+                            start=1, end=3, allocated={"worker1": {"worker"}}
+                        ),
+                        SubTaskVariable(
+                            start=4, end=5, allocated={"worker2": {"worker"}}
+                        ),
+                    ],
+                    mode=1,
+                ),
+                "task-2": TaskVariable(
+                    subtasks=[SubTaskVariable(start=5, end=9, allocated={})], mode=0
+                ),
+            }
+        ),
+    )
+    assert problem.satisfy(sol_preempted)
+    kpis = problem.evaluate(sol_preempted)
+    assert kpis[Objective.NB_PREEMPTIONS] == 1
+    assert kpis[Objective.MAKESPAN] == 9
+
+    # too many preemptions
+    sol_without_preemption = GenericSchedulingImplSolution(
+        problem=problem,
+        raw_sol=RawSolution(
+            {
+                "task-1": TaskVariable(
+                    subtasks=[
+                        SubTaskVariable(
+                            start=5, end=7, allocated={"worker2": {"worker"}}
+                        )
+                    ],
+                    mode=0,
+                ),
+                "task-2": TaskVariable(
+                    subtasks=[
+                        SubTaskVariable(start=7, end=9, allocated={}),
+                        SubTaskVariable(start=9, end=11, allocated={}),
+                    ],
+                    mode=0,
+                ),
+            }
+        ),
+    )
+    with caplog.at_level(logging.DEBUG):
+        assert not problem.satisfy(sol_without_preemption)
+    assert "number of subtasks" in caplog.text
+
+    # forbidden interval violation
+    sol_preempted = GenericSchedulingImplSolution(
+        problem=problem,
+        raw_sol=RawSolution(
+            {
+                "task-1": TaskVariable(
+                    subtasks=[
+                        SubTaskVariable(
+                            start=1, end=3, allocated={"worker1": {"worker"}}
+                        ),
+                        SubTaskVariable(
+                            start=3, end=4, allocated={"worker2": {"worker"}}
+                        ),
+                    ],
+                    mode=1,
+                ),
+                "task-2": TaskVariable(
+                    subtasks=[SubTaskVariable(start=5, end=9, allocated={})], mode=0
+                ),
+            }
+        ),
+    )
+    with caplog.at_level(logging.DEBUG):
+        assert not problem.satisfy(sol_preempted)
+    assert "forbidden" in caplog.text

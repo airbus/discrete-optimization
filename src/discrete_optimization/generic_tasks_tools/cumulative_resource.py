@@ -241,8 +241,10 @@ class CumulativeResourceSolution(
             return 0
         return value
 
-    def get_calendar_resource_consumption(self, resource: Resource, task: Task) -> int:
-        """Get resource consumption by given task.
+    def get_calendar_resource_consumption(
+        self, resource: Resource, task: Task, i_subtask: int = 0
+    ) -> int:
+        """Get resource consumption by given task and subtask (if the task is preempted).
 
         Dispatches to either:
         - `get_cumulative_resource_consumption()` for standard (fixed) consumption
@@ -251,6 +253,8 @@ class CumulativeResourceSolution(
         Args:
             resource: The calendar resource (must be cumulative)
             task: The task
+            i_subtask: the subtask if preemption
+
 
         Returns:
             Resource consumption amount
@@ -264,7 +268,9 @@ class CumulativeResourceSolution(
                     resource, task, self.get_mode(task)
                 ):
                     return self.problem.get_cumulative_resource_consumption(
-                        resource=resource, task=task, mode=self.get_mode(task)
+                        resource=resource,
+                        task=task,
+                        mode=self.get_mode(task),
                     )
                 else:
                     return self.get_calendar_resource_consumption_from_mapping(

@@ -37,15 +37,14 @@ def compute_resource_consumption(
             use_ir = scheduling_sol.get_calendar_resource_consumption(
                 resource=list_resources[ir], task=act_id
             )
-            st = scheduling_sol.get_start_time(act_id)
-            end = scheduling_sol.get_end_time(act_id)
-            if future_view:
-                consumptions[
-                    ir,
-                    st + 1 : end + 1,
-                ] += use_ir
-            else:
-                consumptions[ir, st:end] += use_ir
+            for st, end in scheduling_sol.get_subtasks_intervals(act_id):
+                if future_view:
+                    consumptions[
+                        ir,
+                        st + 1 : end + 1,
+                    ] += use_ir
+                else:
+                    consumptions[ir, st:end] += use_ir
 
     return consumptions, np.arange(0, makespan + 1, 1, dtype=np.int_)
 
@@ -103,30 +102,31 @@ def plot_ressource_view(
         scheduling_problem.tasks_list, key=lambda x: scheduling_sol.get_start_time(x)
     )
     for j in sorted_activities:
-        time_start = scheduling_sol.get_start_time(j)
-        time_end = scheduling_sol.get_end_time(j)
-        for i in range(len(list_resource)):
-            cons = scheduling_sol.get_calendar_resource_consumption(list_resource[i], j)
-            if cons == 0:
-                continue
-            bound: int = int(
-                scheduling_problem.get_resource_max_capacity(list_resource[i])
-            )
-            for k in range(0, bound):
-                polygon = Polygon(
-                    [
-                        (time_start, k),
-                        (time_end, k),
-                        (time_end, k + cons),
-                        (time_start, k + cons),
-                        (time_start, k),
-                    ]
+        for time_start, time_end in scheduling_sol.get_subtasks_intervals(j):
+            for i in range(len(list_resource)):
+                cons = scheduling_sol.get_calendar_resource_consumption(
+                    list_resource[i], j
                 )
-                areas = [p.intersection(polygon).area for p in polygons_ax[i]]
-                if len(areas) == 0 or max(areas) == 0:
-                    polygons_ax[i].append(polygon)
-                    labels_ax[i].append(j)
-                    break
+                if cons == 0:
+                    continue
+                bound: int = int(
+                    scheduling_problem.get_resource_max_capacity(list_resource[i])
+                )
+                for k in range(0, bound):
+                    polygon = Polygon(
+                        [
+                            (time_start, k),
+                            (time_end, k),
+                            (time_end, k + cons),
+                            (time_start, k + cons),
+                            (time_start, k),
+                        ]
+                    )
+                    areas = [p.intersection(polygon).area for p in polygons_ax[i]]
+                    if len(areas) == 0 or max(areas) == 0:
+                        polygons_ax[i].append(polygon)
+                        labels_ax[i].append(j)
+                        break
     for i in range(len(list_resource)):
         patches = []
         for polygon in polygons_ax[i]:
@@ -198,19 +198,20 @@ def plot_task_gantt(
     for j in range(nb_task):
         nb_colors = len(tasks) // 2
         colors = get_cmap_with_nb_colors("hsv", nb_colors)
-        box = [
-            (j - 0.25, scheduling_sol.get_start_time(tasks[j])),
-            (j - 0.25, scheduling_sol.get_end_time(tasks[j])),
-            (j + 0.25, scheduling_sol.get_end_time(tasks[j])),
-            (j + 0.25, scheduling_sol.get_start_time(tasks[j])),
-            (j - 0.25, scheduling_sol.get_start_time(tasks[j])),
-        ]
-        polygon = Polygon([(b[1], b[0]) for b in box])
-        x, y = polygon.exterior.xy
-        ax.plot(x, y, zorder=-1, color="b")
-        patches.append(
-            pp(xy=polygon.exterior.coords, facecolor=colors((j - 1) % nb_colors))
-        )
+        for start, end in scheduling_sol.get_subtasks_intervals(tasks[j]):
+            box = [
+                (j - 0.25, start),
+                (j - 0.25, end),
+                (j + 0.25, end),
+                (j + 0.25, start),
+                (j - 0.25, start),
+            ]
+            polygon = Polygon([(b[1], b[0]) for b in box])
+            x, y = polygon.exterior.xy
+            ax.plot(x, y, zorder=-1, color="b")
+            patches.append(
+                pp(xy=polygon.exterior.coords, facecolor=colors((j - 1) % nb_colors))
+            )
 
     p = PatchCollection(
         patches,

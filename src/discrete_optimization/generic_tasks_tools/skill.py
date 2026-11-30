@@ -15,9 +15,11 @@ from typing import Generic, TypeVar
 import wrapt
 
 from discrete_optimization.generic_tasks_tools.allocation import (
-    AllocationProblem,
-    AllocationSolution,
     UnaryResource,
+)
+from discrete_optimization.generic_tasks_tools.allocation_preemptive import (
+    AllocationPreemptiveProblem,
+    AllocationPreemptiveSolution,
 )
 from discrete_optimization.generic_tasks_tools.base import Task
 from discrete_optimization.generic_tasks_tools.calendar_resource import (
@@ -38,7 +40,7 @@ Resource = CumulativeResource | OtherCalendarResource
 
 
 class SkillProblem(
-    AllocationProblem[Task, UnaryResource],
+    AllocationPreemptiveProblem[Task, UnaryResource],
     CumulativeResourceProblem[Task, CumulativeResource, OtherCalendarResource],
     Generic[
         Task, UnaryResource, Skill, NonSkillCumulativeResource, OtherCalendarResource
@@ -134,7 +136,7 @@ class SkillProblem(
 
 
 class SkillSolution(
-    AllocationSolution[Task, UnaryResource],
+    AllocationPreemptiveSolution[Task, UnaryResource],
     CumulativeResourceSolution[Task, CumulativeResource, UnaryResource],
     Generic[
         Task, UnaryResource, Skill, NonSkillCumulativeResource, OtherCalendarResource
@@ -146,49 +148,60 @@ class SkillSolution(
 
     @abstractmethod
     def is_skill_used(
-        self, task: Task, unary_resource: UnaryResource, skill: Skill
+        self,
+        task: Task,
+        unary_resource: UnaryResource,
+        skill: Skill,
+        i_subtask: int = 0,
     ) -> bool:
-        """Tell whether the given skill from given unary_resource is used in given task.
+        """Tell whether the given skill from given unary_resource is used in given task and subtask.
 
-        If `True`, `self.is_allocated(task, unary_resource)` must also be `True`.
+        If `True`, `self.is_allocated_to_subtask(task, unary_resource, i_subtask)` must also be `True`.
         If the skill is not needed by the task or not in unary_resource skills, should return False.
 
         """
         ...
 
-    def get_skill_value_on_task(self, task: Task, skill: Skill) -> int:
+    def get_skill_value_on_task(self, task: Task, skill: Skill, i_subtask=0) -> int:
         return sum(
             self.problem.get_unary_resource_skill_value(
                 unary_resource=unary_resource, skill=skill
             )
             for unary_resource in self.problem.unary_resources_list
-            if self.is_skill_used(task=task, unary_resource=unary_resource, skill=skill)
+            if self.is_skill_used(
+                task=task,
+                unary_resource=unary_resource,
+                skill=skill,
+                i_subtask=i_subtask,
+            )
         )
 
     def check_skill_constraint(
         self, task: Task, skill: Skill, exact: bool = False, slack: int = 0
     ) -> bool:
-        value_required = self.get_calendar_resource_consumption(
-            task=task, resource=skill
-        )
-        if value_required == 0:
-            return True
-        else:
-            value_from_unary_resources = self.get_skill_value_on_task(
-                task=task, skill=skill
+        for i_subtask in range(self.get_nb_subtasks(task)):
+            value_required = self.get_calendar_resource_consumption(
+                task=task, resource=skill, i_subtask=i_subtask
             )
-            if value_from_unary_resources < value_required:
-                logger.debug(
-                    f"Violation of skill constraint for task {task} and skill {skill}"
-                )
-                return False
-            if exact and value_from_unary_resources > value_required + slack:
-                logger.debug(
-                    f"Violation of exact skill constraint for task {task} and skill {skill}"
-                )
-                return False
+            if value_required == 0:
+                continue
             else:
-                return True
+                value_from_unary_resources = self.get_skill_value_on_task(
+                    task=task, skill=skill, i_subtask=i_subtask
+                )
+                if value_from_unary_resources < value_required:
+                    logger.debug(
+                        f"Violation of skill constraint for task {task}, subtask {i_subtask} and skill {skill}"
+                    )
+                    return False
+                if exact and value_from_unary_resources > value_required + slack:
+                    logger.debug(
+                        f"Violation of exact skill constraint for task {task}, subtask {i_subtask} and skill {skill}"
+                    )
+                    return False
+                else:
+                    return True
+        return True
 
     def check_skill_constraints(self, exact: bool = False, slack: int = 0) -> bool:
         return all(
@@ -201,55 +214,63 @@ class SkillSolution(
 
     def check_skill_usage_and_allocation_consistency(self) -> bool:
         for task in self.get_present_tasks():
-            for unary_resource in self.problem.unary_resources_list:
-                is_allocated = self.is_allocated(
-                    task=task, unary_resource=unary_resource
-                )
-                for skill in self.problem.skills_list:
-                    is_skill_used = self.is_skill_used(
-                        task=task, unary_resource=unary_resource, skill=skill
+            for i_subtask in range(self.get_nb_subtasks(task=task)):
+                for unary_resource in self.problem.unary_resources_list:
+                    is_allocated = self.is_allocated_to_subtask(
+                        task=task, unary_resource=unary_resource, i_subtask=i_subtask
                     )
-                    if is_allocated < is_skill_used:
-                        logger.debug(
-                            f"Skill {skill} from unary_resource {unary_resource} is used for task {task}, "
-                            "but the unary_resource is not allocated to the task."
+                    for skill in self.problem.skills_list:
+                        is_skill_used = self.is_skill_used(
+                            task=task,
+                            unary_resource=unary_resource,
+                            skill=skill,
+                            i_subtask=i_subtask,
                         )
-                        return False
-                    has_skill = (
-                        self.problem.get_unary_resource_skill_value(
-                            unary_resource=unary_resource, skill=skill
+                        if is_allocated < is_skill_used:
+                            logger.debug(
+                                f"Skill {skill} from unary_resource {unary_resource} is used for task {task}, subtask {i_subtask}, "
+                                "but the unary_resource is not allocated to it."
+                            )
+                            return False
+                        has_skill = (
+                            self.problem.get_unary_resource_skill_value(
+                                unary_resource=unary_resource, skill=skill
+                            )
+                            > 0
                         )
-                        > 0
-                    )
-                    if is_skill_used > has_skill:
-                        logger.debug(
-                            f"Skill {skill} from unary_resource {unary_resource} is used for task {task}, "
-                            "but the unary_resource has not this skill."
-                        )
-                        return False
+                        if is_skill_used > has_skill:
+                            logger.debug(
+                                f"Skill {skill} from unary_resource {unary_resource} is used for task {task}, "
+                                "but the unary_resource has not this skill."
+                            )
+                            return False
 
         return True
 
     def check_only_one_skill_per_task_and_unary_resource(self):
-        # only one skill per task ?
+        # only one skill per task (and subtask if preemption)?
         if self.problem.only_one_skill_per_task:
             for task in self.get_present_tasks():
-                for unary_resource in self.problem.unary_resources_list:
-                    if (
-                        sum(
-                            self.is_skill_used(
-                                task=task, unary_resource=unary_resource, skill=skill
+                for i_subtask in range(self.get_nb_subtasks(task=task)):
+                    for unary_resource in self.problem.unary_resources_list:
+                        if (
+                            sum(
+                                self.is_skill_used(
+                                    task=task,
+                                    unary_resource=unary_resource,
+                                    skill=skill,
+                                    i_subtask=i_subtask,
+                                )
+                                for skill in self.problem.get_skills_of_unary_resource(
+                                    unary_resource=unary_resource
+                                )
                             )
-                            for skill in self.problem.get_skills_of_unary_resource(
-                                unary_resource=unary_resource
+                            > 1
+                        ):
+                            logger.debug(
+                                f"The unary resource {unary_resource} is using more than one skill for task {task} subtask {i_subtask}."
                             )
-                        )
-                        > 1
-                    ):
-                        logger.debug(
-                            f"The unary resource {unary_resource} is using more than one skill for task {task}."
-                        )
-                        return False
+                            return False
 
         return True
 
@@ -280,7 +301,11 @@ class WithoutSkillSolution(
     Generic[Task, UnaryResource, NonSkillCumulativeResource, OtherCalendarResource],
 ):
     def is_skill_used(
-        self, task: Task, unary_resource: UnaryResource, skill: NoSkill
+        self,
+        task: Task,
+        unary_resource: UnaryResource,
+        skill: NoSkill,
+        i_subtask: int = 0,
     ) -> bool:
         return False
 

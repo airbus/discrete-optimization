@@ -47,6 +47,9 @@ from discrete_optimization.generic_tasks_tools.objectives.objective_computer imp
 from discrete_optimization.generic_tasks_tools.objectives.unary_resource_used import (
     UnaryResourcesUsedComputer,
 )
+from discrete_optimization.generic_tasks_tools.preemptive import (
+    WithoutPreemptionSolution,
+)
 from discrete_optimization.generic_tasks_tools.skill import (
     NoSkill,
     WithoutSkillProblem,
@@ -90,6 +93,7 @@ class AllocSchedulingSolution(
         Task, UnaryResource, NonSkillCumulativeResource, UnaryResource
     ],
     WithoutNonRenewableResourceSolution[Task, UnaryResource],
+    WithoutPreemptionSolution[Task],
     SinglemodeSolution[Task],
 ):
     problem: AllocSchedulingProblem
@@ -127,7 +131,11 @@ class AllocSchedulingSolution(
         except (TypeError, ValueError):
             return AbsentValue.ABSENT
 
-    def is_allocated(self, task: Task, unary_resource: UnaryResource) -> bool:
+    def is_allocated_to_subtask(
+        self, task: Task, unary_resource: UnaryResource, i_subtask: int = 0
+    ) -> bool:
+        if i_subtask > 0:
+            raise RuntimeError("Tasks cannot be preempted.")
         i_task = self.problem.tasks_to_index[task]
         i_team = self.problem.teams_to_index[unary_resource]
         return int(self.allocation[i_task]) == i_team

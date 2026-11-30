@@ -10,7 +10,9 @@ import wrapt
 from discrete_optimization.generic_tasks_tools.allocation import (
     NoUnaryResource,
     WithoutAllocationProblem,
-    WithoutAllocationSolution,
+)
+from discrete_optimization.generic_tasks_tools.allocation_preemptive import (
+    WithoutAllocationPreemptiveSolution,
 )
 from discrete_optimization.generic_tasks_tools.calendar_resource import (
     convert_calendar_to_availability_intervals,
@@ -25,6 +27,9 @@ from discrete_optimization.generic_tasks_tools.objectives.makespan import (
 )
 from discrete_optimization.generic_tasks_tools.objectives.objective_computer import (
     ObjectiveComputer,
+)
+from discrete_optimization.generic_tasks_tools.preemptive import (
+    WithoutPreemptionSolution,
 )
 from discrete_optimization.generic_tasks_tools.skill import (
     NoSkill,
@@ -54,7 +59,8 @@ class RcpspResourceDependentSolution(
     WithoutSkillSolution[
         Task, NoUnaryResource, NonSkillCumulativeResource, NoUnaryResource
     ],
-    WithoutAllocationSolution[Task],
+    WithoutAllocationPreemptiveSolution[Task],
+    WithoutPreemptionSolution[Task],
 ):
     def get_end_time(self, task: Task) -> int:
         return self.schedule[task][1]

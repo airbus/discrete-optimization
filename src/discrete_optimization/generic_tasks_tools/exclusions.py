@@ -14,11 +14,14 @@ from typing import Generic, Hashable, TypeVar
 import numpy as np
 
 from discrete_optimization.generic_tasks_tools.base import Task
-from discrete_optimization.generic_tasks_tools.multimode import MultimodeSolution
 from discrete_optimization.generic_tasks_tools.multimode_scheduling import (
     MultimodeSchedulingProblem,
+    MultimodeSchedulingSolution,
 )
-from discrete_optimization.generic_tasks_tools.scheduling import SchedulingSolution
+from discrete_optimization.generic_tasks_tools.preemptive import (
+    SchedulingPreemptiveProblem,
+    SchedulingPreemptiveSolution,
+)
 from discrete_optimization.generic_tasks_tools.utils import (
     optional_override,
     optional_override_implem,
@@ -30,7 +33,9 @@ NoExclusionResource = None
 
 
 class ExclusionProblem(
-    MultimodeSchedulingProblem[Task], Generic[Task, ExclusionResource]
+    SchedulingPreemptiveProblem[Task],
+    MultimodeSchedulingProblem[Task],
+    Generic[Task, ExclusionResource],
 ):
     @property
     @optional_override
@@ -127,7 +132,9 @@ class ExclusionProblem(
 
 
 class ExclusionSolution(
-    SchedulingSolution[Task], MultimodeSolution[Task], Generic[Task, ExclusionResource]
+    SchedulingPreemptiveSolution[Task],
+    MultimodeSchedulingSolution[Task],
+    Generic[Task, ExclusionResource],
 ):
     problem: ExclusionProblem[Task, ExclusionResource]
 
@@ -146,26 +153,27 @@ class ExclusionSolution(
             )
             for t, m in task_mode_excluding:
                 if self.is_present(t) and self.get_mode(t) == m:
-                    blocked[self.get_start_time(t) : self.get_end_time(t)] = True
+                    for start, end in self.get_subtasks_intervals(t):
+                        blocked[start:end] = True
             for t, m, c in task_mode_consuming:
                 if self.is_present(t) and self.get_mode(t) == m:
-                    st, end = self.get_start_time(t), self.get_end_time(t)
-                    if end == st:
-                        continue
-                    if np.max(blocked[st:end]) == 1:
-                        logger.info(
-                            f"Task {t} in mode {m} is running during an excluded time "
-                            f"of resource {r}"
-                            f"{blocked[st:end]}"
-                        )
-                        return False
-                    consumption[st:end] += c
-                    if np.max(consumption[st:end]) > capacity:
-                        logger.info(
-                            f"Capacity of exclusion resource {r} "
-                            f"is over-reached between {st} and {end}: {capacity} vs {consumption[st:end]}"
-                        )
-                        return False
+                    for st, end in self.get_subtasks_intervals(t):
+                        if end == st:
+                            continue
+                        if np.max(blocked[st:end]) == 1:
+                            logger.info(
+                                f"Task {t} in mode {m} is running during an excluded time "
+                                f"of resource {r}"
+                                f"{blocked[st:end]}"
+                            )
+                            return False
+                        consumption[st:end] += c
+                        if np.max(consumption[st:end]) > capacity:
+                            logger.info(
+                                f"Capacity of exclusion resource {r} "
+                                f"is over-reached between {st} and {end}: {capacity} vs {consumption[st:end]}"
+                            )
+                            return False
         return True
 
 

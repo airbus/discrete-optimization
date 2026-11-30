@@ -20,7 +20,9 @@ from discrete_optimization.generic_rcpsp_tools.attribute_type import (
 )
 from discrete_optimization.generic_tasks_tools.allocation import (
     NoUnaryResource,
-    WithoutAllocationProblem,
+)
+from discrete_optimization.generic_tasks_tools.allocation_preemptive import (
+    WithoutAllocationPreemptiveProblem,
 )
 from discrete_optimization.generic_tasks_tools.calendar_resource import (
     convert_calendar_to_availability_intervals,
@@ -97,7 +99,7 @@ class RcpspProblem(
     WithoutSkillProblem[
         Task, NoUnaryResource, NonSkillCumulativeResource, NoUnaryResource
     ],
-    WithoutAllocationProblem[Task],
+    WithoutAllocationPreemptiveProblem[Task],
     ResourceBlockingProblem[Task, NonSkillCumulativeResource, NonRenewableResource],
 ):
     """Main class for RCPSP problem.

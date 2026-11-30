@@ -9,7 +9,9 @@ import numpy as np
 
 from discrete_optimization.generic_tasks_tools.allocation import (
     NoUnaryResource,
-    WithoutAllocationProblem,
+)
+from discrete_optimization.generic_tasks_tools.allocation_preemptive import (
+    WithoutAllocationPreemptiveProblem,
 )
 from discrete_optimization.generic_tasks_tools.calendar_resource import (
     NoCalendarResource,
@@ -141,7 +143,7 @@ class WeightedTardinessProblem(
     ],
     WithoutCumulativeResourceProblem[Task, NonSkillCumulativeResource],
     WithoutNonRenewableResourceProblem[Task, NoUnaryResource],
-    WithoutAllocationProblem[Task],
+    WithoutAllocationPreemptiveProblem[Task],
 ):
     """
     Represents a single instance of the single-machine weighted tardiness problem.

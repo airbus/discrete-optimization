@@ -142,6 +142,9 @@ class MyCumulativeResourceSolution(
     def get_start_time(self, task: Task) -> int:
         return self.starts[task]
 
+    def get_subtasks_intervals(self, task: Task) -> list[tuple[int, int]]:
+        return [(self.get_start_time(task), self.get_end_time(task))]
+
     def copy(self) -> Solution:
         pass
 

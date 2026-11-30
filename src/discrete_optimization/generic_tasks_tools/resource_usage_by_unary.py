@@ -6,10 +6,12 @@ from __future__ import annotations
 from typing import Generic
 
 from discrete_optimization.generic_tasks_tools.allocation import (
-    MultimodeAllocationProblem,
-    MultimodeAllocationSolution,
     Task,
     UnaryResource,
+)
+from discrete_optimization.generic_tasks_tools.allocation_preemptive import (
+    AllocationPreemptiveProblem,
+    AllocationPreemptiveSolution,
 )
 from discrete_optimization.generic_tasks_tools.cumulative_resource import (
     CumulativeResource,
@@ -22,7 +24,7 @@ from discrete_optimization.generic_tasks_tools.utils import optional_override
 
 
 class CumulativeResourceUsageByUnaryResourceProblem(
-    MultimodeAllocationProblem[Task, UnaryResource],
+    AllocationPreemptiveProblem[Task, UnaryResource],
     CumulativeResourceProblem[Task, CumulativeResource, OtherCalendarResource],
     Generic[Task, CumulativeResource, OtherCalendarResource, UnaryResource],
 ):
@@ -75,7 +77,7 @@ class CumulativeResourceUsageByUnaryResourceProblem(
 
 
 class CumulativeResourceUsageByUnaryResourceSolution(
-    MultimodeAllocationSolution[Task, UnaryResource],
+    AllocationPreemptiveSolution[Task, UnaryResource],
     CumulativeResourceSolution[Task, CumulativeResource, OtherCalendarResource],
     Generic[Task, CumulativeResource, OtherCalendarResource, UnaryResource],
 ):
@@ -84,12 +86,12 @@ class CumulativeResourceUsageByUnaryResourceSolution(
     ]
 
     def get_resource_consumption_by_unary_allocation(
-        self, task: Task, resource: CumulativeResource
+        self, task: Task, resource: CumulativeResource, i_subtask: int = 0
     ):
         if not self.is_present(task):
             return 0
         mode = self.get_mode(task)
-        allocated = self.get_task_allocation(task)
+        allocated = self.get_subtask_allocation(task=task, i_subtask=i_subtask)
         value = 0
         for unary in allocated:
             value += (
@@ -99,9 +101,11 @@ class CumulativeResourceUsageByUnaryResourceSolution(
             )
         return value
 
-    def get_calendar_resource_consumption(self, resource: Resource, task: Task) -> int:
+    def get_calendar_resource_consumption(
+        self, resource: Resource, task: Task, i_subtask: int = 0
+    ) -> int:
         return super().get_calendar_resource_consumption(
-            resource=resource, task=task
+            resource=resource, task=task, i_subtask=i_subtask
         ) + self.get_resource_consumption_by_unary_allocation(
-            task=task, resource=resource
+            task=task, resource=resource, i_subtask=i_subtask
         )

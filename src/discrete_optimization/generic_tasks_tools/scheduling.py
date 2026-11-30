@@ -143,18 +143,3 @@ class SchedulingSolution(TasksSolution[Task]):
 
     def constraint_chaining_tasks_satisfied(self, task1: Task, task2: Task) -> bool:
         return self.get_end_time(task1) == self.get_start_time(task2)
-
-    def get_running_tasks(self, time: int) -> list[Task]:
-        """Extract tasks running at given time.
-
-        Optional tasks not "present" (according to `is_present()`) are removed from the list.
-
-        """
-        return [
-            task
-            for task in self.problem.tasks_list
-            if (
-                self.is_present(task)
-                and self.get_start_time(task) <= time < self.get_end_time(task)
-            )
-        ]

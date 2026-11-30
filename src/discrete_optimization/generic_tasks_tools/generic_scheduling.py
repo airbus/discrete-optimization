@@ -3,6 +3,7 @@
 #  LICENSE file in the root directory of this source tree.
 from __future__ import annotations
 
+import math
 from abc import abstractmethod
 from collections import defaultdict
 from typing import Generic, Optional
@@ -10,6 +11,8 @@ from typing import Generic, Optional
 import wrapt
 
 from discrete_optimization.generic_tasks_tools.allocation import (
+    MultimodeAllocationProblem,
+    MultimodeAllocationSolution,
     UnaryResource,
 )
 from discrete_optimization.generic_tasks_tools.alternative_subproblems import (
@@ -93,6 +96,7 @@ class GenericSchedulingProblem(
     BatchingProblem[Task],
     ResourceBlockingProblem[Task, CumulativeResource, UnaryResource],
     ExclusionProblem[Task, ExclusionResource],
+    MultimodeAllocationProblem[Task, UnaryResource],
     SkillProblem[Task, UnaryResource, Skill, NonSkillCumulativeResource, UnaryResource],
     CalendarPreemptiveProblem[Task, CumulativeResource, UnaryResource],
     CumulativeResourceUsageByUnaryResourceProblem[
@@ -128,6 +132,7 @@ class GenericSchedulingProblem(
     - entity constraints: precedence, time lags, and time windows for any SchedulingEntity (tasks, groups, batches, etc.)
     - batching: tasks grouped into batches with capacity, compatibility, and setup constraints
     - cost: the choice of a mode or of an allocation has a given cost
+    - preemptive: tasks can be preempted
 
     Even though this class is generic but encompasses also more specific cases:
     - singlemode: actually only one mode per task
@@ -141,6 +146,7 @@ class GenericSchedulingProblem(
     - no entity constraints: no entity precedence/time lags/time windows defined
     - no batching: no batch entities or variable batch assignment
     - no cost: cost = 0
+    - no preemption: nb_max_preemption = 0
 
     We suppose that all renewable resources are
     - either cumulative ones
@@ -225,7 +231,10 @@ class GenericSchedulingProblem(
                     - max(
                         self.get_task_mode_duration(task=task, mode=mode)
                         for mode in self.get_task_modes(task)
-                    ),
+                    )
+                    # beware: in case of preemption, no more max duration!
+                    if not self.is_preemptible(task)
+                    else 0,
                 )
             else:
                 return max(  # best bound between:
@@ -313,7 +322,10 @@ class GenericSchedulingProblem(
                     + max(
                         self.get_task_mode_duration(task=task, mode=mode)
                         for mode in self.get_task_modes(task)
-                    ),
+                    )
+                    # beware: in case of preemption, no more max duration!
+                    if not self.is_preemptible(task)
+                    else horizon,
                 )
 
     def update_task_bounds(self) -> None:
@@ -341,6 +353,8 @@ class GenericSchedulingProblem(
             {task: (start_lower_bound, end_lower_bound, start_upper_bound, end_upper_bound)}
 
         """
+        if use_cpm and self.has_preemptible_tasks():
+            raise NotImplementedError("CPM not yet adapted for preemptible tasks.")
         if horizon is None:
             horizon = self.get_makespan_upper_bound()
         if use_cpm:
@@ -555,13 +569,32 @@ class GenericSchedulingProblem(
         """
         self.update_time_lags()
 
+    def get_nb_max_subtasks(self, task: Task) -> int:
+        """Get the maximum number of subtasks allowed to perform the task.
+
+        We compute here a consolidated number from
+        - max number of preemptions
+        - min duration per subtask and max duration of the task
+
+        """
+        max_duration = max(
+            self.get_task_mode_duration(task, mode)
+            for mode in self.get_task_modes(task)
+        )
+        return min(
+            super().get_nb_max_subtasks(task),
+            math.floor(max_duration / self.get_min_duration_per_subtask(task)),
+        )
+
     def satisfy(self, variable: "GenericSchedulingSolution") -> bool:
         return self.satisfy_partial(variable=variable)
 
     def satisfy_partial(
         self,
         variable: "GenericSchedulingSolution",
+        *,
         duration: bool = True,
+        preemption: bool = True,
         calendar: bool = True,
         non_renewable_capacity: bool = True,
         precedence: bool = True,
@@ -587,6 +620,7 @@ class GenericSchedulingProblem(
         Args:
             variable:
             duration:
+            preemption:
             calendar:
             non_renewable_capacity:
             precedence:
@@ -612,6 +646,8 @@ class GenericSchedulingProblem(
             and (not optional_tasks or variable.check_present_tasks_relation())
             # duration consistency
             and (not duration or variable.check_duration_constraints())
+            # preemption
+            and (not preemption or variable.check_preemption())
             # calendar resources capacity violations (unary resources + skills + cumulative resources)
             and (
                 not calendar
@@ -720,6 +756,7 @@ class GenericSchedulingSolution(
     BatchingSolution[Task],
     ResourceBlockingSolution[Task, CumulativeResource, UnaryResource],
     ExclusionSolution[Task, ExclusionResource],
+    MultimodeAllocationSolution[Task, UnaryResource],
     SkillSolution[
         Task, UnaryResource, Skill, NonSkillCumulativeResource, UnaryResource
     ],
@@ -753,15 +790,21 @@ class GenericSchedulingSolution(
         ExclusionResource,
     ]
 
-    def get_calendar_resource_consumption(self, resource: Resource, task: Task) -> int:
+    def get_calendar_resource_consumption(
+        self, resource: Resource, task: Task, i_subtask: int = 0
+    ) -> int:
         """"""
         if self.problem.is_unary_resource(resource=resource):
             # unary resources: 0 (not allocated) or 1 (allocated)
-            return int(self.is_allocated(task=task, unary_resource=resource))
+            return int(
+                self.is_allocated_to_subtask(
+                    task=task, unary_resource=resource, i_subtask=i_subtask
+                )
+            )
         else:
             # cumulative resources
             return super().get_calendar_resource_consumption(
-                resource=resource, task=task
+                resource=resource, task=task, i_subtask=i_subtask
             )
 
     def compute_workload_dispersion(self) -> int:

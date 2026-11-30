@@ -151,6 +151,9 @@ class CalendarPreemptiveProblem(
         """
         Returns True if the task can calendar preempted
         To be implemented by subclasses.
+
+        Must be False if preemptible in the generic way (i.e. `self.is_preemptible(task)` is True)
+
         """
         return False
 

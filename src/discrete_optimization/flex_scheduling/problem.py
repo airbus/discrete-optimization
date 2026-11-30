@@ -8,8 +8,10 @@ from typing import Dict, Hashable, List, Set, Tuple, Type
 
 from discrete_optimization.generic_tasks_tools.allocation import (
     NoUnaryResource,
-    WithoutAllocationProblem,
-    WithoutAllocationSolution,
+)
+from discrete_optimization.generic_tasks_tools.allocation_preemptive import (
+    WithoutAllocationPreemptiveProblem,
+    WithoutAllocationPreemptiveSolution,
 )
 from discrete_optimization.generic_tasks_tools.calendar_resource import (
     convert_calendar_to_availability_intervals,
@@ -42,6 +44,9 @@ from discrete_optimization.generic_tasks_tools.objectives.objective_computer imp
 )
 from discrete_optimization.generic_tasks_tools.objectives.resource_levels import (
     CalendarRenewableResourceLevelObjectiveComputer,
+)
+from discrete_optimization.generic_tasks_tools.preemptive import (
+    WithoutPreemptionSolution,
 )
 from discrete_optimization.generic_tasks_tools.resource_blocking import (
     BlockingConstraintMetadata,
@@ -294,7 +299,8 @@ class ScheduleSolution(
         NoExclusionResource,
     ],
     WithoutSkillSolution[Task, NoUnaryResource, CumulativeResource, NoUnaryResource],
-    WithoutAllocationSolution[Task],
+    WithoutAllocationPreemptiveSolution[Task],
+    WithoutPreemptionSolution[Task],
 ):
     problem: "FlexProblem"
 
@@ -388,7 +394,7 @@ class FlexProblem(
         NoExclusionResource,
     ],
     WithoutSkillProblem[Task, NoUnaryResource, CumulativeResource, NoUnaryResource],
-    WithoutAllocationProblem[Task],
+    WithoutAllocationPreemptiveProblem[Task],
 ):
     def get_flexible_gap_blocking_constraints(
         self,

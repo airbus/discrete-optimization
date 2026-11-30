@@ -33,6 +33,9 @@ from discrete_optimization.generic_tasks_tools.objectives.mode_cost import (
 from discrete_optimization.generic_tasks_tools.objectives.objective_computer import (
     ObjectiveComputer,
 )
+from discrete_optimization.generic_tasks_tools.objectives.preemptive import (
+    NbPreemptionsObjectiveComputer,
+)
 from discrete_optimization.generic_tasks_tools.objectives.resource_levels import (
     CalendarRenewableResourceLevelObjectiveComputer,
     NonRenewableResourceLevelObjectiveComputer,
@@ -76,6 +79,7 @@ def get_mapping() -> dict[str, list[type[ObjectiveComputer]]]:
         CalendarPreemptedComputer,
         WeightedNumberLateComputer,
         WeightedNumberLateTasksInBatchComputer,
+        NbPreemptionsObjectiveComputer,
         CustomComputer,
     ]
     mapping = {}

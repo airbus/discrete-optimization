@@ -10,14 +10,18 @@ from functools import reduce
 from typing import Generic, Optional, TypeVar
 
 from discrete_optimization.generic_tasks_tools.allocation import (
-    MultimodeAllocationProblem,
-    MultimodeAllocationSolution,
+    AllocationProblem,
+    AllocationSolution,
     NoUnaryResource,
     UnaryResource,
     WithoutAllocationProblem,
     WithoutAllocationSolution,
 )
 from discrete_optimization.generic_tasks_tools.base import Task
+from discrete_optimization.generic_tasks_tools.multimode import (
+    MultimodeProblem,
+    MultimodeSolution,
+)
 from discrete_optimization.generic_tasks_tools.utils import optional_override
 
 logger = logging.getLogger(__name__)
@@ -26,7 +30,8 @@ NonRenewableResource = TypeVar("NonRenewableResource", bound=Hashable)
 
 
 class NonRenewableResourceProblem(
-    MultimodeAllocationProblem[Task, UnaryResource],
+    AllocationProblem[Task, UnaryResource],
+    MultimodeProblem[Task],
     Generic[Task, NonRenewableResource, UnaryResource],
 ):
     """Base class for problems dealing with non-renewable resources consumed by tasks.
@@ -201,7 +206,8 @@ class NonRenewableResourceProblem(
 
 
 class NonRenewableResourceSolution(
-    MultimodeAllocationSolution[Task, UnaryResource],
+    AllocationSolution[Task, UnaryResource],
+    MultimodeSolution[Task],
     Generic[Task, NonRenewableResource, UnaryResource],
 ):
     problem: NonRenewableResourceProblem[Task, NonRenewableResource, UnaryResource]
