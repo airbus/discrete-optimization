@@ -93,4 +93,4 @@ def cp_facility_example(cp_framework: str = "cpsat"):
 
 
 if __name__ == "__main__":
-    cp_facility_example(cp_framework="optal")
+    cp_facility_example(cp_framework="cpsat")
