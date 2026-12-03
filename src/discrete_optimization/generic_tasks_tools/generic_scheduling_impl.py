@@ -392,7 +392,11 @@ class GenericSchedulingImplProblem(
 
     @optional_override_implem
     def get_resource_consumption_when_unary_resource_allocated(
-        self, task: Task, mode: int, resource: Resource, unary_resource: UnaryResource
+        self,
+        task: Task,
+        mode: int,
+        resource: CumulativeResource,
+        unary_resource: UnaryResource,
     ):
         if task in self.unary_resource_consumptions_dependent:
             if mode in self.unary_resource_consumptions_dependent[task]:

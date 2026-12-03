@@ -16,8 +16,8 @@ from discrete_optimization.generic_tasks_tools.skill import (
 from discrete_optimization.generic_tasks_tools.solvers.cp.base.skill import (
     SkillSchedulingCpSolver,
 )
-from discrete_optimization.generic_tasks_tools.solvers.cp.optal.calendar_resource_generic import (
-    CalendarResourceGenericOptalSolver,
+from discrete_optimization.generic_tasks_tools.solvers.cp.optal.cumulative_resource import (
+    CumulativeResourceSchedulingOptalSolver,
 )
 
 
@@ -25,8 +25,8 @@ class SkillSchedulingOptalSolver(
     SkillSchedulingCpSolver[
         Task, UnaryResource, Skill, NonSkillCumulativeResource, OtherCalendarResource
     ],
-    CalendarResourceGenericOptalSolver[
-        Task, CumulativeResource, OtherCalendarResource, UnaryResource
+    CumulativeResourceSchedulingOptalSolver[
+        Task, CumulativeResource, OtherCalendarResource
     ],
     Generic[
         Task, UnaryResource, Skill, NonSkillCumulativeResource, OtherCalendarResource

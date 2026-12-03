@@ -15,6 +15,7 @@ from typing import Generic, TypeVar
 import wrapt
 
 from discrete_optimization.generic_tasks_tools.allocation import (
+    AllocationProblem,
     AllocationSolution,
     UnaryResource,
 )
@@ -37,7 +38,8 @@ Resource = CumulativeResource | OtherCalendarResource
 
 
 class SkillProblem(
-    CumulativeResourceProblem[Task, CumulativeResource, UnaryResource],
+    AllocationProblem[Task, UnaryResource],
+    CumulativeResourceProblem[Task, CumulativeResource, OtherCalendarResource],
     Generic[
         Task, UnaryResource, Skill, NonSkillCumulativeResource, OtherCalendarResource
     ],

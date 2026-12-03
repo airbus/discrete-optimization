@@ -6,14 +6,12 @@ from typing import Generic
 
 from discrete_optimization.generic_tasks_tools.allocation import UnaryResource
 from discrete_optimization.generic_tasks_tools.base import Task
-from discrete_optimization.generic_tasks_tools.cumulative_resource import (
-    OtherCalendarResource,
-)
 from discrete_optimization.generic_tasks_tools.exclusions import ExclusionResource
 from discrete_optimization.generic_tasks_tools.non_renewable_resource import (
     NonRenewableResource,
 )
 from discrete_optimization.generic_tasks_tools.skill import (
+    CumulativeResource,
     NonSkillCumulativeResource,
     Skill,
 )
@@ -25,6 +23,9 @@ from discrete_optimization.generic_tasks_tools.solvers.cp.base.typing import (
 )
 from discrete_optimization.generic_tasks_tools.solvers.cp.optal.alternative_subproblems import (
     AlternativeSubproblemOptalSolver,
+)
+from discrete_optimization.generic_tasks_tools.solvers.cp.optal.calendar_resource_generic import (
+    CalendarResourceGenericOptalSolver,
 )
 from discrete_optimization.generic_tasks_tools.solvers.cp.optal.exclusions import (
     ExclusionOptalSolver,
@@ -58,7 +59,6 @@ class GenericSchedulingOptalSolver(
         Skill,
         NonSkillCumulativeResource,
         NonRenewableResource,
-        OtherCalendarResource,
         ExclusionResource,
     ],
     RoutingOptalSolver[Task],
@@ -67,8 +67,11 @@ class GenericSchedulingOptalSolver(
     NoOverlapOptalSolver[Task],
     TimelagOptalSolver[Task],
     PrecedenceSchedulingOptalSolver[Task],
+    CalendarResourceGenericOptalSolver[
+        Task, CumulativeResource, UnaryResource, UnaryResource
+    ],
     SkillSchedulingOptalSolver[
-        Task, UnaryResource, Skill, NonSkillCumulativeResource, OtherCalendarResource
+        Task, UnaryResource, Skill, NonSkillCumulativeResource, UnaryResource
     ],
     Generic[
         Task,
@@ -76,7 +79,6 @@ class GenericSchedulingOptalSolver(
         Skill,
         NonSkillCumulativeResource,
         NonRenewableResource,
-        OtherCalendarResource,
         ExclusionResource,
     ],
 ):
