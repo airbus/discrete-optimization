@@ -7,9 +7,6 @@ from typing import Generic
 
 from discrete_optimization.generic_tasks_tools.allocation import UnaryResource
 from discrete_optimization.generic_tasks_tools.base import Task
-from discrete_optimization.generic_tasks_tools.cumulative_resource import (
-    OtherCalendarResource,
-)
 from discrete_optimization.generic_tasks_tools.exclusions import ExclusionResource
 from discrete_optimization.generic_tasks_tools.generic_scheduling import (
     GenericSchedulingProblem,
@@ -19,11 +16,15 @@ from discrete_optimization.generic_tasks_tools.non_renewable_resource import (
     NonRenewableResource,
 )
 from discrete_optimization.generic_tasks_tools.skill import (
+    CumulativeResource,
     NonSkillCumulativeResource,
     Skill,
 )
 from discrete_optimization.generic_tasks_tools.solvers.cp.base.alternative_subproblems import (
     AlternativeSubproblemCpSolver,
+)
+from discrete_optimization.generic_tasks_tools.solvers.cp.base.calendar_resource_generic import (
+    CalendarResourceGenericCpSolver,
 )
 from discrete_optimization.generic_tasks_tools.solvers.cp.base.exclusions import (
     ExclusionCpSolver,
@@ -60,8 +61,11 @@ class GenericSchedulingCpSolver(
     TimelagCpSolver[Task],
     PrecedenceSchedulingCpSolver[Task],
     NonRenewableCpSolver[Task, NonRenewableResource, UnaryResource],
+    CalendarResourceGenericCpSolver[
+        Task, CumulativeResource, UnaryResource, UnaryResource
+    ],
     SkillSchedulingCpSolver[
-        Task, UnaryResource, Skill, NonSkillCumulativeResource, OtherCalendarResource
+        Task, UnaryResource, Skill, NonSkillCumulativeResource, UnaryResource
     ],
     Generic[
         Task,
@@ -69,7 +73,6 @@ class GenericSchedulingCpSolver(
         Skill,
         NonSkillCumulativeResource,
         NonRenewableResource,
-        OtherCalendarResource,
         ExclusionResource,
     ],
 ):

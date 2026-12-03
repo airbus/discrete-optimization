@@ -10,9 +10,9 @@ from typing import Generic
 from discrete_optimization.generic_tasks_tools.allocation import UnaryResource
 from discrete_optimization.generic_tasks_tools.base import Task
 from discrete_optimization.generic_tasks_tools.cumulative_resource import (
+    CumulativeResource,
     OtherCalendarResource,
 )
-from discrete_optimization.generic_tasks_tools.skill import NonSkillCumulativeResource
 from discrete_optimization.generic_tasks_tools.solvers.cp.base.calendar_resource_generic import (
     CalendarResourceGenericCpSolver,
 )
@@ -25,22 +25,16 @@ from discrete_optimization.generic_tasks_tools.solvers.cp.optal.resource_blockin
 from discrete_optimization.generic_tasks_tools.solvers.cp.optal.resource_usage_by_unary import (
     ResourceUsageByUnaryResourceOptalSolver,
 )
-from discrete_optimization.generic_tasks_tools.solvers.cp.optal.scheduling import (
-    SchedulingOptalSolver,
-)
 
 
 class CalendarResourceGenericOptalSolver(
     CalendarResourceGenericCpSolver[
-        Task, NonSkillCumulativeResource, OtherCalendarResource, UnaryResource
+        Task, CumulativeResource, OtherCalendarResource, UnaryResource
     ],
-    CalendarPreemptiveOptalSolver[
-        Task, NonSkillCumulativeResource, OtherCalendarResource
-    ],
-    ResourceBlockingOptalSolver[Task, NonSkillCumulativeResource, UnaryResource],
+    ResourceBlockingOptalSolver[Task, CumulativeResource, OtherCalendarResource],
+    CalendarPreemptiveOptalSolver[Task, CumulativeResource, OtherCalendarResource],
     ResourceUsageByUnaryResourceOptalSolver[
-        Task, NonSkillCumulativeResource, OtherCalendarResource, UnaryResource
+        Task, CumulativeResource, OtherCalendarResource, UnaryResource
     ],
-    SchedulingOptalSolver[Task],
-    Generic[Task, NonSkillCumulativeResource, OtherCalendarResource, UnaryResource],
+    Generic[Task, CumulativeResource, OtherCalendarResource, UnaryResource],
 ): ...

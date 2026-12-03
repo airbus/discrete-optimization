@@ -11,25 +11,28 @@ from discrete_optimization.generic_tasks_tools.allocation import (
     Task,
     UnaryResource,
 )
-from discrete_optimization.generic_tasks_tools.calendar_resource import (
-    Resource,
-)
 from discrete_optimization.generic_tasks_tools.cumulative_resource import (
     CumulativeResource,
     CumulativeResourceProblem,
     CumulativeResourceSolution,
+    OtherCalendarResource,
+    Resource,
 )
 from discrete_optimization.generic_tasks_tools.utils import optional_override
 
 
 class CumulativeResourceUsageByUnaryResourceProblem(
     MultimodeAllocationProblem[Task, UnaryResource],
-    CumulativeResourceProblem[Task, CumulativeResource, UnaryResource],
-    Generic[Task, CumulativeResource, UnaryResource],
+    CumulativeResourceProblem[Task, CumulativeResource, OtherCalendarResource],
+    Generic[Task, CumulativeResource, OtherCalendarResource, UnaryResource],
 ):
     @optional_override
     def get_resource_consumption_when_unary_resource_allocated(
-        self, task: Task, mode: int, resource: Resource, unary_resource: UnaryResource
+        self,
+        task: Task,
+        mode: int,
+        resource: CumulativeResource,
+        unary_resource: UnaryResource,
     ):
         return 0
 
@@ -38,7 +41,9 @@ class CumulativeResourceUsageByUnaryResourceProblem(
             len(self.get_non_zero_mode_res_unary(task)) > 0 for task in self.tasks_list
         )
 
-    def get_tasks_of_interest_for_resource(self, resource: Resource):
+    def get_tasks_of_interest_with_unary_resource_dependency_for_resource(
+        self, resource: CumulativeResource
+    ):
         return set(
             [
                 t
@@ -56,7 +61,7 @@ class CumulativeResourceUsageByUnaryResourceProblem(
 
     def get_non_zero_mode_res_unary(
         self, task: Task
-    ) -> list[tuple[int, Resource, UnaryResource]]:
+    ) -> list[tuple[int, CumulativeResource, UnaryResource]]:
         return [
             (mode, res, unary)
             for mode in self.get_task_modes(task)
@@ -69,12 +74,13 @@ class CumulativeResourceUsageByUnaryResourceProblem(
         ]
 
 
-class CumulativeResourceUsageByUnarySolution(
+class CumulativeResourceUsageByUnaryResourceSolution(
     MultiModeAllocationSolution[Task, UnaryResource],
-    CumulativeResourceSolution[Task, CumulativeResource, UnaryResource],
+    CumulativeResourceSolution[Task, CumulativeResource, OtherCalendarResource],
+    Generic[Task, CumulativeResource, OtherCalendarResource, UnaryResource],
 ):
     problem: CumulativeResourceUsageByUnaryResourceProblem[
-        Task, CumulativeResource, UnaryResource
+        Task, CumulativeResource, OtherCalendarResource, UnaryResource
     ]
 
     def get_resource_consumption_by_unary_allocation(

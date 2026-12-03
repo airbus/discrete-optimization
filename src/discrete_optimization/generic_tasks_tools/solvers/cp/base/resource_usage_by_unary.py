@@ -33,7 +33,7 @@ class ResourceUsageByUnaryResourceCpSolver(
     Generic[Task, CumulativeResource, OtherCalendarResource, UnaryResource],
 ):
     problem: CumulativeResourceUsageByUnaryResourceProblem[
-        Task, CumulativeResource, UnaryResource
+        Task, CumulativeResource, OtherCalendarResource, UnaryResource
     ]
     unary_dependent_demand_resource_task_initialized: bool = False
     unary_dependent_demands_cumulative_resource_vars: dict[

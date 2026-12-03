@@ -88,7 +88,6 @@ class GenericSchedulingAutoCpSolver(
         Skill,
         NonSkillCumulativeResource,
         NonRenewableResource,
-        AnyResource,
         ExclusionResource,
     ],
     WarmstartMixin,

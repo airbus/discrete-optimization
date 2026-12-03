@@ -56,7 +56,6 @@ class GenericSchedulingAutoOptalSolver(
         Skill,
         NonSkillCumulativeResource,
         NonRenewableResource,
-        AnyResource,
         ExclusionResource,
     ],
     GenericSchedulingAutoCpSolver[

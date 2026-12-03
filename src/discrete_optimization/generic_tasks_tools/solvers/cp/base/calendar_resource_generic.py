@@ -16,6 +16,7 @@ from discrete_optimization.generic_tasks_tools.calendar_resource import (
     Resource,
 )
 from discrete_optimization.generic_tasks_tools.cumulative_resource import (
+    CumulativeResource,
     OtherCalendarResource,
 )
 from discrete_optimization.generic_tasks_tools.resource_blocking import (
@@ -24,7 +25,6 @@ from discrete_optimization.generic_tasks_tools.resource_blocking import (
 from discrete_optimization.generic_tasks_tools.resource_usage_by_unary import (
     CumulativeResourceUsageByUnaryResourceProblem,
 )
-from discrete_optimization.generic_tasks_tools.skill import NonSkillCumulativeResource
 from discrete_optimization.generic_tasks_tools.solvers.cp.base.calendar_preemptive import (
     CalendarPreemptiveCpSolver,
 )
@@ -34,9 +34,6 @@ from discrete_optimization.generic_tasks_tools.solvers.cp.base.resource_blocking
 from discrete_optimization.generic_tasks_tools.solvers.cp.base.resource_usage_by_unary import (
     ResourceUsageByUnaryResourceCpSolver,
 )
-from discrete_optimization.generic_tasks_tools.solvers.cp.base.scheduling import (
-    SchedulingCpSolver,
-)
 from discrete_optimization.generic_tasks_tools.solvers.cp.base.typing import (
     IntervalVar,
     LinearExpr,
@@ -45,35 +42,32 @@ from discrete_optimization.generic_tasks_tools.utils import optional_override_im
 
 
 class ProblemWithCalendarPreemptiveAndResourceBlockingAndUnaryResource(
-    ResourceBlockingProblem[Task, NonSkillCumulativeResource, UnaryResource],
-    CalendarPreemptiveProblem[Task, NonSkillCumulativeResource, UnaryResource],
+    ResourceBlockingProblem[Task, CumulativeResource, OtherCalendarResource],
+    CalendarPreemptiveProblem[Task, CumulativeResource, OtherCalendarResource],
     CumulativeResourceUsageByUnaryResourceProblem[
-        Task, NonSkillCumulativeResource, UnaryResource
+        Task, CumulativeResource, OtherCalendarResource, UnaryResource
     ],
-    Generic[Task, NonSkillCumulativeResource, UnaryResource],
+    Generic[Task, CumulativeResource, OtherCalendarResource, UnaryResource],
 ):
     pass
 
 
 class CalendarResourceGenericCpSolver(
-    CalendarPreemptiveCpSolver[Task, NonSkillCumulativeResource, OtherCalendarResource],
-    ResourceBlockingCpSolver[Task, NonSkillCumulativeResource, UnaryResource],
+    ResourceBlockingCpSolver[Task, CumulativeResource, OtherCalendarResource],
+    CalendarPreemptiveCpSolver[Task, CumulativeResource, OtherCalendarResource],
     ResourceUsageByUnaryResourceCpSolver[
-        Task, NonSkillCumulativeResource, OtherCalendarResource, UnaryResource
+        Task, CumulativeResource, OtherCalendarResource, UnaryResource
     ],
-    SchedulingCpSolver[Task],
-    Generic[Task, NonSkillCumulativeResource, OtherCalendarResource, UnaryResource],
+    Generic[Task, CumulativeResource, OtherCalendarResource, UnaryResource],
 ):
     problem: ProblemWithCalendarPreemptiveAndResourceBlockingAndUnaryResource[
-        Task, NonSkillCumulativeResource, UnaryResource
+        Task, CumulativeResource, OtherCalendarResource, UnaryResource
     ]
     use_no_overlap_for_capa_1: bool = True
     """Flag to use rather no_overlap constraint when resource capacity is 1."""
     use_cumulative_for_capa_1: bool = False
     """Flag to use rather cumulative constraint when resource capacity is 1."""
-    merged_demand_var_for_task: dict[
-        tuple[Task, NonSkillCumulativeResource], LinearExpr
-    ]
+    merged_demand_var_for_task: dict[tuple[Task, CumulativeResource], LinearExpr]
     initialized_merged_demand_var_for_task: bool = False
 
     def get_resource_interval_and_consumption_for_task(
@@ -250,8 +244,8 @@ class CalendarResourceGenericCpSolver(
         reservation_blocking, active_blocking = self.get_blocking_intervals_and_demands(
             resource
         )
-        tasks_of_interest_with_unary_dependent = (
-            self.problem.get_tasks_of_interest_for_resource(resource)
+        tasks_of_interest_with_unary_dependent = self.problem.get_tasks_of_interest_with_unary_resource_dependency_for_resource(
+            resource
         )
         _, to_remove = self.get_individual_task_consumption_resource_to_be_included(
             resource

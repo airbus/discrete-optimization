@@ -16,8 +16,11 @@ from discrete_optimization.generic_tasks_tools.skill import (
     Skill,
     SkillProblem,
 )
-from discrete_optimization.generic_tasks_tools.solvers.cp.base.calendar_resource_generic import (
-    CalendarResourceGenericCpSolver,
+from discrete_optimization.generic_tasks_tools.solvers.cp.base.allocation import (
+    AllocationCpSolver,
+)
+from discrete_optimization.generic_tasks_tools.solvers.cp.base.cumulative_resource import (
+    CumulativeResourceSchedulingCpSolver,
 )
 from discrete_optimization.generic_tasks_tools.solvers.cp.base.typing import (
     LinearExpr,
@@ -26,8 +29,9 @@ from discrete_optimization.generic_tasks_tools.solvers.cp.utils import is_a_triv
 
 
 class SkillSchedulingCpSolver(
-    CalendarResourceGenericCpSolver[
-        Task, CumulativeResource, OtherCalendarResource, UnaryResource
+    AllocationCpSolver[Task, UnaryResource],
+    CumulativeResourceSchedulingCpSolver[
+        Task, CumulativeResource, OtherCalendarResource
     ],
     Generic[
         Task, UnaryResource, Skill, NonSkillCumulativeResource, OtherCalendarResource
