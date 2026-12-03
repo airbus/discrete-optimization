@@ -21,8 +21,9 @@ from discrete_optimization.generic_tasks_tools.batching import (
     BatchingProblem,
     BatchingSolution,
 )
-from discrete_optimization.generic_tasks_tools.cumulative_resource_generic import (
-    CumulativeResourceGenericProblem,
+from discrete_optimization.generic_tasks_tools.calendar_preemptive import (
+    CalendarPreemptiveProblem,
+    CalendarPreemptiveSolution,
 )
 from discrete_optimization.generic_tasks_tools.enums import MinOrMax, StartOrEnd
 from discrete_optimization.generic_tasks_tools.exclusions import (
@@ -49,6 +50,10 @@ from discrete_optimization.generic_tasks_tools.precedence_scheduling import (
 from discrete_optimization.generic_tasks_tools.resource_blocking import (
     ResourceBlockingProblem,
     ResourceBlockingSolution,
+)
+from discrete_optimization.generic_tasks_tools.resource_usage_by_unary import (
+    CumulativeResourceUsageByUnaryResourceProblem,
+    CumulativeResourceUsageByUnarySolution,
 )
 from discrete_optimization.generic_tasks_tools.routing import (
     RoutingProblem,
@@ -92,7 +97,10 @@ class GenericSchedulingProblem(
     ResourceBlockingProblem[Task, CumulativeResource, UnaryResource],
     ExclusionProblem[Task, ExclusionResource],
     SkillProblem[Task, UnaryResource, Skill, NonSkillCumulativeResource, UnaryResource],
-    CumulativeResourceGenericProblem[Task, CumulativeResource, UnaryResource],
+    CalendarPreemptiveProblem[Task, CumulativeResource, UnaryResource],
+    CumulativeResourceUsageByUnaryResourceProblem[
+        Task, CumulativeResource, UnaryResource
+    ],
     NonRenewableResourceProblem[Task, NonRenewableResource, UnaryResource],
     PrecedenceSchedulingProblem[Task],
     TimelagProblem[Task],
@@ -720,6 +728,8 @@ class GenericSchedulingSolution(
     SkillSolution[
         Task, UnaryResource, Skill, NonSkillCumulativeResource, UnaryResource
     ],
+    CalendarPreemptiveSolution[Task, CumulativeResource, UnaryResource],
+    CumulativeResourceUsageByUnarySolution[Task, CumulativeResource, UnaryResource],
     NonRenewableResourceSolution[Task, NonRenewableResource, UnaryResource],
     PrecedenceSchedulingSolution[Task],
     TimelagSolution[Task],

@@ -11,10 +11,11 @@ available at a given time.
 import logging
 from collections.abc import Hashable
 from dataclasses import dataclass
-from typing import Any, Generic, Iterable, Union
+from typing import Any, Generic, Union
 
 import numpy as np
 import wrapt
+from numpy import typing as npt
 
 from discrete_optimization.generic_tasks_tools.base import Task
 from discrete_optimization.generic_tasks_tools.cumulative_resource import (
@@ -402,41 +403,21 @@ class CalendarPreemptiveSolution(
                 return False
         return True
 
-    def _compute_calendar_resource_consumption_np(
-        self, resources: Iterable[Resource]
-    ) -> np.ndarray:
-        if not self.problem.has_any_calendar_preempted():
-            # Fallback to CalendarResource checker.
-            return super()._compute_calendar_resource_consumption_np(resources)
-        # Override the util function, so that the cumulative calendar resource constraint
-        # is well checked ! we remove the consumption of the task on its idle time.
-        makespan = self.get_max_end_time()
-        resources_consumption = {
-            resource: np.zeros(makespan, dtype=int) for resource in resources
-        }
-        for task in self.get_present_tasks():
+    def get_active_mask(
+        self, task: Task, start: int | None = None, end: int | None = None
+    ) -> int | npt.NDArray[np.int_]:
+        if start is None:
             start = self.get_start_time(task)
+        if end is None:
             end = self.get_end_time(task)
-            mode = self.get_mode(task)
-            if task not in self.problem.get_all_tasks_calendar_preempted():
-                for resource in resources:
-                    resources_consumption[resource][start:end] += (
-                        self.get_calendar_resource_consumption(
-                            resource=resource, task=task
-                        )
-                    )
-            else:
-                mask = self.problem.calendar_preemption_data.get_binary_calendar(
-                    task, mode
-                )
-                for resource in resources:
-                    resources_consumption[resource][start:end] += np.multiply(
-                        mask[start:end],
-                        self.get_calendar_resource_consumption(
-                            resource=resource, task=task
-                        ),
-                    )
-        return resources_consumption
+        mode: int = self.get_mode(task)
+
+        if self.problem.is_task_calendar_preempted(task):
+            return self.problem.get_calendar_preemption_data().get_binary_calendar(
+                task, mode
+            )[start:end]
+        else:
+            return super().get_active_mask(task=task, start=start, end=end)
 
 
 def compute_binary_calendar_for_resource_consumption(

@@ -9,17 +9,20 @@ from typing import Generic
 
 from discrete_optimization.generic_tasks_tools.allocation import UnaryResource
 from discrete_optimization.generic_tasks_tools.base import Task
+from discrete_optimization.generic_tasks_tools.calendar_preemptive import (
+    CalendarPreemptiveProblem,
+)
 from discrete_optimization.generic_tasks_tools.calendar_resource import (
     Resource,
 )
 from discrete_optimization.generic_tasks_tools.cumulative_resource import (
     OtherCalendarResource,
 )
-from discrete_optimization.generic_tasks_tools.cumulative_resource_generic import (
-    CumulativeResourceGenericProblem,
-)
 from discrete_optimization.generic_tasks_tools.resource_blocking import (
     ResourceBlockingProblem,
+)
+from discrete_optimization.generic_tasks_tools.resource_usage_by_unary import (
+    CumulativeResourceUsageByUnaryResourceProblem,
 )
 from discrete_optimization.generic_tasks_tools.skill import NonSkillCumulativeResource
 from discrete_optimization.generic_tasks_tools.solvers.cp.base.calendar_preemptive import (
@@ -43,7 +46,10 @@ from discrete_optimization.generic_tasks_tools.utils import optional_override_im
 
 class ProblemWithCalendarPreemptiveAndResourceBlockingAndUnaryResource(
     ResourceBlockingProblem[Task, NonSkillCumulativeResource, UnaryResource],
-    CumulativeResourceGenericProblem[Task, NonSkillCumulativeResource, UnaryResource],
+    CalendarPreemptiveProblem[Task, NonSkillCumulativeResource, UnaryResource],
+    CumulativeResourceUsageByUnaryResourceProblem[
+        Task, NonSkillCumulativeResource, UnaryResource
+    ],
     Generic[Task, NonSkillCumulativeResource, UnaryResource],
 ):
     pass
