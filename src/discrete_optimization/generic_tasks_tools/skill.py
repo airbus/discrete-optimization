@@ -24,10 +24,8 @@ from discrete_optimization.generic_tasks_tools.calendar_resource import (
 )
 from discrete_optimization.generic_tasks_tools.cumulative_resource import (
     CumulativeResourceProblem,
+    CumulativeResourceSolution,
     OtherCalendarResource,
-)
-from discrete_optimization.generic_tasks_tools.cumulative_resource_generic import (
-    CumulativeResourceGenericSolution,
 )
 
 logger = logging.getLogger(__name__)
@@ -134,8 +132,8 @@ class SkillProblem(
 
 
 class SkillSolution(
-    CumulativeResourceGenericSolution[Task, CumulativeResource, UnaryResource],
     AllocationSolution[Task, UnaryResource],
+    CumulativeResourceSolution[Task, CumulativeResource, UnaryResource],
     Generic[
         Task, UnaryResource, Skill, NonSkillCumulativeResource, OtherCalendarResource
     ],

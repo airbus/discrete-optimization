@@ -17,6 +17,7 @@ from discrete_optimization.generic_tasks_tools.scheduling import (
     SchedulingProblem,
     SchedulingSolution,
 )
+from discrete_optimization.generic_tasks_tools.utils import optional_override
 
 logger = logging.getLogger(__name__)
 
@@ -190,6 +191,26 @@ class CalendarResourceSolution(SchedulingSolution[Task], Generic[Task, Resource]
         """
         ...
 
+    @optional_override
+    def get_active_mask(
+        self, task: Task, start: int | None = None, end: int | None = None
+    ) -> int | npt.NDArray[np.int_]:
+        """Get a 0-1 mask corresponding to times between task start and task end, where the task is consuming (1) or releasing (0) resources.
+
+        Can return a 0 or 1 if the calendar resources are never or always consumed.
+        Useful to compute the resource consumption for all tasks in the same way for calendar preemptive problems.
+
+        Args:
+            resource:
+            task:
+            start: start of the task (if not specified, use `get_start_time()`)
+            end:  end of the task (if not specified, use `get_start_time()`)
+
+        Returns:
+
+        """
+        return 1
+
     def check_calendar_resource_capacity_constraint(self, resource: Resource) -> bool:
         """Check capacity constraint on given resource."""
         return self.check_calendar_resource_capacity_constraints(resources=(resource,))
@@ -218,12 +239,13 @@ class CalendarResourceSolution(SchedulingSolution[Task], Generic[Task, Resource]
             resource: np.zeros(makespan, dtype=int) for resource in resources
         }
         for task in self.get_present_tasks():
-            start = self.get_start_time(task)
-            end = self.get_end_time(task)
+            start: int = self.get_start_time(task)
+            end: int = self.get_end_time(task)
+            mask = self.get_active_mask(task, start, end)
             for resource in resources:
                 resources_consumption[resource][start:end] += (
                     self.get_calendar_resource_consumption(resource=resource, task=task)
-                )
+                ) * mask
         return resources_consumption
 
     def _check_calendar_resource_capacity_constraint_np(

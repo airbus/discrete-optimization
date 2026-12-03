@@ -92,3 +92,10 @@ class CumulativeResourceUsageByUnarySolution(
                 )
             )
         return value
+
+    def get_calendar_resource_consumption(self, resource: Resource, task: Task) -> int:
+        return super().get_calendar_resource_consumption(
+            resource=resource, task=task
+        ) + self.get_resource_consumption_by_unary_allocation(
+            task=task, resource=resource
+        )
