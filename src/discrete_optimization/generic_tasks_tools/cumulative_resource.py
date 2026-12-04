@@ -293,11 +293,11 @@ class WithoutCumulativeResourceProblem(
     """
 
     @property
-    def cumulative_resources_list(self) -> list[CumulativeResource]:
+    def cumulative_resources_list(self) -> list[NoCumulativeResource]:
         return []
 
     def get_cumulative_resource_consumption(
-        self, resource: CumulativeResource, task: Task, mode: int
+        self, resource: NoCumulativeResource, task: Task, mode: int
     ) -> int:
         raise ValueError(f"{resource} is not a cumulative resource of the problem.")
 

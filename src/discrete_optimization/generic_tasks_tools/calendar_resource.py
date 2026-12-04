@@ -349,11 +349,11 @@ class WithoutCalendarResourceProblem(
     CalendarResourceProblem[Task, NoCalendarResource], Generic[Task]
 ):
     @property
-    def calendar_resources_list(self) -> list[Resource]:
+    def calendar_resources_list(self) -> list[NoCalendarResource]:
         return []
 
     def get_resource_availabilities(
-        self, resource: Resource
+        self, resource: NoCalendarResource
     ) -> list[tuple[int, int, int]]:
         return []
 
@@ -361,14 +361,18 @@ class WithoutCalendarResourceProblem(
 class WithoutCalendarResourceSolution(
     CalendarResourceSolution[Task, NoCalendarResource], Generic[Task]
 ):
-    def get_calendar_resource_consumption(self, resource: Resource, task: Task) -> int:
+    def get_calendar_resource_consumption(
+        self, resource: NoCalendarResource, task: Task
+    ) -> int:
         raise ValueError(f"{resource} is not a calendar resource of the problem.")
 
-    def check_calendar_resource_capacity_constraint(self, resource: Resource) -> bool:
+    def check_calendar_resource_capacity_constraint(
+        self, resource: NoCalendarResource
+    ) -> bool:
         return True
 
     def check_calendar_resource_capacity_constraints(
-        self, resources: Iterable[Resource]
+        self, resources: Iterable[NoCalendarResource]
     ) -> bool:
         return True
 
@@ -376,16 +380,16 @@ class WithoutCalendarResourceSolution(
         return True
 
     def compute_aggregated_calendar_resources_levels(
-        self, weights: Optional[dict[Resource, int]] = None
+        self, weights: Optional[dict[NoCalendarResource, int]] = None
     ):
         return 0
 
     def compute_nb_calendar_resources_used(
-        self, weights: Optional[dict[Resource, int]] = None
+        self, weights: Optional[dict[NoCalendarResource, int]] = None
     ) -> int:
         return 0
 
-    def compute_calendar_resources_levels(self) -> dict[Resource, int]:
+    def compute_calendar_resources_levels(self) -> dict[NoCalendarResource, int]:
         return {}
 
 

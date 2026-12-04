@@ -302,7 +302,7 @@ class WithoutAllocationSolution(
 ):
     """Mixin to simplify deriving from GenericSchedulingSolution when no allocation is needed."""
 
-    def is_allocated(self, task: Task, unary_resource: UnaryResource) -> bool:
+    def is_allocated(self, task: Task, unary_resource: NoUnaryResource) -> bool:
         return False
 
     def check_allocation_consistency(self) -> bool:

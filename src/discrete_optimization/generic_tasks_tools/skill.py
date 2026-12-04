@@ -264,11 +264,11 @@ class WithoutSkillProblem(
     Generic[Task, UnaryResource, NonSkillCumulativeResource, OtherCalendarResource],
 ):
     @property
-    def skills_list(self) -> list[Skill]:
+    def skills_list(self) -> list[NoSkill]:
         return []
 
     def get_unary_resource_skill_value(
-        self, unary_resource: UnaryResource, skill: Skill
+        self, unary_resource: UnaryResource, skill: NoSkill
     ) -> int:
         return 0
 
@@ -280,7 +280,7 @@ class WithoutSkillSolution(
     Generic[Task, UnaryResource, NonSkillCumulativeResource, OtherCalendarResource],
 ):
     def is_skill_used(
-        self, task: Task, unary_resource: UnaryResource, skill: Skill
+        self, task: Task, unary_resource: UnaryResource, skill: NoSkill
     ) -> bool:
         return False
 

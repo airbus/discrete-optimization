@@ -188,6 +188,6 @@ class WithoutSkillSchedulingCpSolver(
     """Mixin for solver on problems dealing with no skills."""
 
     def get_skill_variable(
-        self, task: Task, unary_resource: UnaryResource, skill: Skill
+        self, task: Task, unary_resource: UnaryResource, skill: NoSkill
     ) -> LinearExpr:
         return 0

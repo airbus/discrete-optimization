@@ -173,7 +173,7 @@ class WithoutExclusionProblem(
     ExclusionProblem[Task, NoExclusionResource], Generic[Task]
 ):
     @optional_override_implem
-    def exclusion_resources_list(self) -> list[ExclusionResource]:
+    def exclusion_resources_list(self) -> list[NoExclusionResource]:
         return []
 
 
