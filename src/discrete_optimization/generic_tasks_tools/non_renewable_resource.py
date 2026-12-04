@@ -11,7 +11,7 @@ from typing import Generic, Optional, TypeVar
 
 from discrete_optimization.generic_tasks_tools.allocation import (
     MultimodeAllocationProblem,
-    MultiModeAllocationSolution,
+    MultimodeAllocationSolution,
     NoUnaryResource,
     UnaryResource,
     WithoutAllocationProblem,
@@ -201,7 +201,7 @@ class NonRenewableResourceProblem(
 
 
 class NonRenewableResourceSolution(
-    MultiModeAllocationSolution[Task, UnaryResource],
+    MultimodeAllocationSolution[Task, UnaryResource],
     Generic[Task, NonRenewableResource, UnaryResource],
 ):
     problem: NonRenewableResourceProblem[Task, NonRenewableResource, UnaryResource]

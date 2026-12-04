@@ -7,7 +7,7 @@ from typing import Generic
 
 from discrete_optimization.generic_tasks_tools.allocation import (
     MultimodeAllocationProblem,
-    MultiModeAllocationSolution,
+    MultimodeAllocationSolution,
     Task,
     UnaryResource,
 )
@@ -75,7 +75,7 @@ class CumulativeResourceUsageByUnaryResourceProblem(
 
 
 class CumulativeResourceUsageByUnaryResourceSolution(
-    MultiModeAllocationSolution[Task, UnaryResource],
+    MultimodeAllocationSolution[Task, UnaryResource],
     CumulativeResourceSolution[Task, CumulativeResource, OtherCalendarResource],
     Generic[Task, CumulativeResource, OtherCalendarResource, UnaryResource],
 ):

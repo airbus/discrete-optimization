@@ -6,7 +6,7 @@ from typing import Generic
 from discrete_optimization.generic_tasks_tools.allocation import (
     AllocationProblem,
     AllocationSolution,
-    MultiModeAllocationSolution,
+    MultimodeAllocationSolution,
     Task,
     UnaryResource,
 )
@@ -121,7 +121,7 @@ class AllocationCostComputerMultimode(
         )
 
     def compute_objective(
-        self, solution: MultiModeAllocationSolution[Task, UnaryResource]
+        self, solution: MultimodeAllocationSolution[Task, UnaryResource]
     ) -> float | int:
         return sum(
             self.cost_allocation_resource_to_task_mode(
