@@ -244,13 +244,23 @@ class NonRenewableResourceSolution(
             if not self.problem.is_non_renewable_resource_task_mode_consumption_dependent(
                 resource=resource, task=task, mode=self.get_mode(task)
             ):
-                return self.problem.get_non_renewable_resource_consumption(
-                    resource=resource, task=task, mode=self.get_mode(task)
+                ur_independent_conso = (
+                    self.problem.get_non_renewable_resource_consumption(
+                        resource=resource, task=task, mode=self.get_mode(task)
+                    )
                 )
             else:
-                return self.get_non_renewable_resource_consumption_from_mapping(
-                    resource=resource, task=task
+                ur_independent_conso = (
+                    self.get_non_renewable_resource_consumption_from_mapping(
+                        resource=resource, task=task
+                    )
                 )
+            return (
+                ur_independent_conso
+                + self.get_non_renewable_resource_consumption_by_unary_allocation(
+                    task=task, resource=resource
+                )
+            )
         else:
             return 0
 
@@ -281,19 +291,9 @@ class NonRenewableResourceSolution(
     def check_non_renewable_resource_capacity_constraints(
         self, resources: Iterable[NonRenewableResource]
     ):
-        resources_consumption = {resource: 0 for resource in resources}
-        for task in self.get_present_tasks():
-            for resource in resources:
-                resources_consumption[resource] += (
-                    self.get_non_renewable_resource_consumption(
-                        resource=resource, task=task
-                    )
-                )
-                resources_consumption[resource] += (
-                    self.get_non_renewable_resource_consumption_by_unary_allocation(
-                        task=task, resource=resource
-                    )
-                )
+        resources_consumption = self.compute_non_renewable_resources_consumptions(
+            resources=resources
+        )
         resources_capa_violation = {
             resource: conso
             > self.problem.get_non_renewable_resource_capacity(resource=resource)
@@ -315,20 +315,19 @@ class NonRenewableResourceSolution(
         )
 
     def compute_non_renewable_resources_consumptions(
-        self,
+        self, resources: Iterable[NonRenewableResource] = None
     ) -> dict[NonRenewableResource, int]:
         """Compute total consumption of each non-renewable resource by the solution."""
+        if resources is None:
+            resources = self.problem.non_renewable_resources_list
         return {
             resource: sum(
                 self.get_non_renewable_resource_consumption(
                     resource=resource, task=task
                 )
-                + self.get_non_renewable_resource_consumption_by_unary_allocation(
-                    resource=resource, task=task
-                )
                 for task in self.get_present_tasks()
             )
-            for resource in self.problem.non_renewable_resources_list
+            for resource in resources
         }
 
     def compute_aggregated_non_renewable_resources_consumptions(
@@ -422,12 +421,12 @@ class WithoutNonRenewableResourceSolution(
     ...
 
     def check_non_renewable_resource_capacity_constraint(
-        self, resource: NonRenewableResource
+        self, resource: NoNonRenewableResource
     ) -> bool:
         return True
 
     def check_non_renewable_resource_capacity_constraints(
-        self, resources: Iterable[NonRenewableResource]
+        self, resources: Iterable[NoNonRenewableResource]
     ):
         return True
 
@@ -435,16 +434,16 @@ class WithoutNonRenewableResourceSolution(
         return True
 
     def compute_non_renewable_resources_consumptions(
-        self,
-    ) -> dict[NonRenewableResource, int]:
+        self, resources: Iterable[NoNonRenewableResource] = None
+    ) -> dict[NoNonRenewableResource, int]:
         return {}
 
     def compute_aggregated_non_renewable_resources_consumptions(
-        self, weights: Optional[dict[NonRenewableResource, int]] = None
+        self, weights: Optional[dict[NoNonRenewableResource, int]] = None
     ):
         return 0
 
     def compute_nb_non_renewable_resources_used(
-        self, weights: Optional[dict[NonRenewableResource, int]] = None
+        self, weights: Optional[dict[NoNonRenewableResource, int]] = None
     ) -> int:
         return 0
