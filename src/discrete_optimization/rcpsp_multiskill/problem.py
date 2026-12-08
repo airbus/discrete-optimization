@@ -2059,7 +2059,7 @@ class MultiskillRcpspProblem(
     # List task 1, task 2, resource : resource should be blocked between start of task 1 and end of task 2
     # {task_id: {mode: {resource: is_releasable during preemption }
     strictly_disjunctive_subtasks: bool
-    # only used in preemptive mode, specifies that subtasks of tasks should be strictly disjunctive or not (i.e (st1, end1), (st2, end2), in strictly disjunctive case, st2>end1+1)
+    # only used in preemptive mode, specifies that tasks_subset of tasks should be strictly disjunctive or not (i.e (st1, end1), (st2, end2), in strictly disjunctive case, st2>end1+1)
     source_task: Task
     sink_task: Task
 

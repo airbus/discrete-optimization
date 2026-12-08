@@ -92,7 +92,7 @@ class ParamsConstraintExtractor(Hyperparametrizable):
         ),
         # allocation
         CategoricalHyperparameter(
-            name="allocation_subtasks",
+            name="allocation_tasks_subset",
             choices=[True, False],
             default=True,
         ),
@@ -100,14 +100,14 @@ class ParamsConstraintExtractor(Hyperparametrizable):
             name="fix_secondary_tasks_allocation",
             choices=[True, False],
             default=False,
-            depends_on=("allocation_subtasks", [True]),
+            depends_on=("allocation_tasks_subset", [True]),
         ),
         FloatHyperparameter(
             name="frac_random_fixed_tasks",
             default=0.6,
             low=0.0,
             high=1.0,
-            depends_on=("allocation_subtasks", [True]),
+            depends_on=("allocation_tasks_subset", [True]),
         ),
         CategoricalHyperparameter(
             name="allocation_subresources",
@@ -188,7 +188,7 @@ class ParamsConstraintExtractor(Hyperparametrizable):
         chaining: bool = False,
         frac_fixed_chaining: float = 0.25,
         # allocation
-        allocation_subtasks: bool = True,
+        allocation_tasks_subset: bool = True,
         fix_secondary_tasks_allocation: bool = False,
         frac_random_fixed_tasks: float = 0.6,
         allocation_subresources: bool = False,
@@ -222,7 +222,7 @@ class ParamsConstraintExtractor(Hyperparametrizable):
         self.fix_secondary_tasks_modes = fix_secondary_tasks_modes
         self.chaining = chaining
         self.frac_fixed_chaining = frac_fixed_chaining
-        self.allocation_subtasks = allocation_subtasks
+        self.allocation_tasks_subset = allocation_tasks_subset
         self.fix_secondary_tasks_allocation = fix_secondary_tasks_allocation
         self.frac_random_fixed_tasks = frac_random_fixed_tasks
         self.allocation_subresources = allocation_subresources
@@ -743,7 +743,7 @@ def build_default_constraint_extractor(
     if isinstance(problem, AllocationProblem) and not isinstance(
         problem, WithoutAllocationProblem
     ):
-        if params_constraint_extractor.allocation_subtasks:
+        if params_constraint_extractor.allocation_tasks_subset:
             extractors.append(
                 SubtasksAllocationConstraintExtractor(
                     fix_secondary_tasks_allocation=params_constraint_extractor.fix_secondary_tasks_allocation,

@@ -69,27 +69,27 @@ class SchedulingSolver(TasksSolver[Task]):
     def get_global_makespan_variable(self) -> Any:
         """Construct and get the variable tracking the global makespan.
 
-        Default implementation uses `get_subtasks_makespan_variable` on last tasks.
-        Beware: a further call to `get_subtasks_makespan_variable` with another subset of tasks can
+        Default implementation uses `get_tasks_subset_makespan_variable` on last tasks.
+        Beware: a further call to `get_tasks_subset_makespan_variable` with another subset of tasks can
         change the constraints on this variable and thus make it obsolete.
 
         Returns:
             objective variable to minimize
 
         """
-        return self.get_subtasks_makespan_variable(
-            subtasks=set(self.problem.get_last_tasks())
+        return self.get_tasks_subset_makespan_variable(
+            tasks_subset=set(self.problem.get_last_tasks())
         )
 
     @abstractmethod
-    def get_subtasks_makespan_variable(self, subtasks: Iterable[Task]) -> Any:
+    def get_tasks_subset_makespan_variable(self, tasks_subset: Iterable[Task]) -> Any:
         """Construct and get the variable tracking the makespan on a subset of tasks.
 
-        Beware: a further call to `get_subtasks_makespan_variable` with another subset of tasks can
+        Beware: a further call to `get_tasks_subset_makespan_variable` with another subset of tasks can
         change the constraints on this variable and thus make it obsolete.
 
         Args:
-            subtasks:
+            tasks_subset:
 
         Returns:
             objective variable to minimize
@@ -98,11 +98,13 @@ class SchedulingSolver(TasksSolver[Task]):
         ...
 
     @abstractmethod
-    def get_subtasks_sum_end_time_variable(self, subtasks: Iterable[Task]) -> Any:
+    def get_tasks_subset_sum_end_time_variable(
+        self, tasks_subset: Iterable[Task]
+    ) -> Any:
         """Construct and get the variable tracking the sum of end times on a subset of tasks.
 
         Args:
-            subtasks:
+            tasks_subset:
 
         Returns:
             objective variable to minimize
@@ -111,11 +113,13 @@ class SchedulingSolver(TasksSolver[Task]):
         ...
 
     @abstractmethod
-    def get_subtasks_sum_start_time_variable(self, subtasks: Iterable[Task]) -> Any:
+    def get_tasks_subset_sum_start_time_variable(
+        self, tasks_subset: Iterable[Task]
+    ) -> Any:
         """Construct and get the variable tracking the sum of start times on a subset of tasks.
 
         Args:
-            subtasks:
+            tasks_subset:
 
         Returns:
             objective variable to minimize

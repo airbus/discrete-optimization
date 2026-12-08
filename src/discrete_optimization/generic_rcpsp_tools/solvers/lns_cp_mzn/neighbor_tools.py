@@ -977,8 +977,10 @@ def constraint_unit_used_subset_employees_preemptive(
 
 class NeighborBuilder:
     @abstractmethod
-    def find_subtasks(
-        self, current_solution: ANY_SOLUTION, subtasks: Optional[set[Hashable]] = None
+    def find_tasks_subset(
+        self,
+        current_solution: ANY_SOLUTION,
+        tasks_subset: Optional[set[Hashable]] = None,
     ) -> tuple[set[Hashable], set[Hashable]]:
         """
         Split the scheduling task set in 2 part, it can then be used by constraint handler to introduce different
@@ -986,7 +988,7 @@ class NeighborBuilder:
         like the subproblem in LNS
         Args:
             current_solution: current solution to consider
-            subtasks: possibly existing subset of tasks that are in the neighborhood
+            tasks_subset: possibly existing subset of tasks that are in the neighborhood
 
         Returns:
 
@@ -1017,8 +1019,10 @@ class NeighborBuilderSubPart(NeighborBuilder):
         self.current_sub_part = 0
         self.set_tasks = set(self.problem.tasks_list)
 
-    def find_subtasks(
-        self, current_solution: RcpspSolution, subtasks: Optional[set[Hashable]] = None
+    def find_tasks_subset(
+        self,
+        current_solution: RcpspSolution,
+        tasks_subset: Optional[set[Hashable]] = None,
     ) -> tuple[set[Hashable], set[Hashable]]:
         nb_job_sub = math.ceil(self.problem.n_jobs / self.nb_cut_part)
         task_of_interest = sorted(
@@ -1028,14 +1032,14 @@ class NeighborBuilderSubPart(NeighborBuilder):
             self.current_sub_part * nb_job_sub : (self.current_sub_part + 1)
             * nb_job_sub
         ]
-        if subtasks is None:
-            subtasks = task_of_interest
+        if tasks_subset is None:
+            tasks_subset = task_of_interest
         else:
-            subtasks.update(task_of_interest)
-        if len(subtasks) == 0:
-            subtasks = [self.problem.sink_task]
+            tasks_subset.update(task_of_interest)
+        if len(tasks_subset) == 0:
+            tasks_subset = [self.problem.sink_task]
         self.current_sub_part = (self.current_sub_part + 1) % self.nb_cut_part
-        return subtasks, self.set_tasks.difference(subtasks)
+        return tasks_subset, self.set_tasks.difference(tasks_subset)
 
 
 class NeighborRandom(NeighborBuilder):
@@ -1060,11 +1064,13 @@ class NeighborRandom(NeighborBuilder):
         )
         self.set_tasks = set(self.problem.tasks_list)
 
-    def find_subtasks(
-        self, current_solution: ANY_SOLUTION, subtasks: Optional[set[Hashable]] = None
+    def find_tasks_subset(
+        self,
+        current_solution: ANY_SOLUTION,
+        tasks_subset: Optional[set[Hashable]] = None,
     ) -> tuple[set[Hashable], set[Hashable]]:
-        if subtasks is None:
-            subtasks = set()
+        if tasks_subset is None:
+            tasks_subset = set()
         max_time = current_solution.get_end_time(self.problem.sink_task)
         last_jobs = [
             x
@@ -1085,8 +1091,8 @@ class NeighborRandom(NeighborBuilder):
         for lj in last_jobs:
             if lj not in tasks_subproblem:
                 tasks_subproblem.add(lj)
-        subtasks.update(tasks_subproblem)
-        return subtasks, self.set_tasks.difference(subtasks)
+        tasks_subset.update(tasks_subproblem)
+        return tasks_subset, self.set_tasks.difference(tasks_subset)
 
 
 class NeighborRandomAndNeighborGraph(NeighborBuilder):
@@ -1106,14 +1112,16 @@ class NeighborRandomAndNeighborGraph(NeighborBuilder):
         )
         self.set_tasks = set(self.problem.tasks_list)
 
-    def find_subtasks(
-        self, current_solution: RcpspSolution, subtasks: Optional[set[Hashable]] = None
+    def find_tasks_subset(
+        self,
+        current_solution: RcpspSolution,
+        tasks_subset: Optional[set[Hashable]] = None,
     ) -> tuple[set[Hashable], set[Hashable]]:
-        if subtasks is None:
-            subtasks = set()
+        if tasks_subset is None:
+            tasks_subset = set()
             len_subtask = 0
         else:
-            len_subtask = len(subtasks)
+            len_subtask = len(tasks_subset)
         while len_subtask < self.nb_jobs_subproblem:
             random_pick = random.choice(self.problem.tasks_list)
             interval = (
@@ -1139,11 +1147,13 @@ class NeighborRandomAndNeighborGraph(NeighborBuilder):
                 if isinstance(self.graph, GraphSpecialConstraintsRcpsp):
                     task_intersect += self.graph.get_neighbors_constraints(k)
                     task_intersect += self.graph.get_neighbors_constraints(k)
-            subtasks.update(task_intersect)
-            len_subtask = len(subtasks)
-        if len(subtasks) >= self.nb_jobs_subproblem:
-            subtasks = set(random.sample(list(subtasks), self.nb_jobs_subproblem))
-        return subtasks, self.set_tasks.difference(subtasks)
+            tasks_subset.update(task_intersect)
+            len_subtask = len(tasks_subset)
+        if len(tasks_subset) >= self.nb_jobs_subproblem:
+            tasks_subset = set(
+                random.sample(list(tasks_subset), self.nb_jobs_subproblem)
+            )
+        return tasks_subset, self.set_tasks.difference(tasks_subset)
 
 
 class NeighborConstraintBreaks(NeighborBuilder):
@@ -1178,8 +1188,10 @@ class NeighborConstraintBreaks(NeighborBuilder):
             )
         self.set_tasks = set(self.problem.tasks_list)
 
-    def find_subtasks(
-        self, current_solution: RcpspSolution, subtasks: Optional[set[Hashable]] = None
+    def find_tasks_subset(
+        self,
+        current_solution: RcpspSolution,
+        tasks_subset: Optional[set[Hashable]] = None,
     ) -> tuple[set[Hashable], set[Hashable]]:
         if "special_constraints" in self.problem.__dict__.keys():
             details_constraints = compute_constraints_details(
@@ -1204,21 +1216,21 @@ class NeighborConstraintBreaks(NeighborBuilder):
                     for t in self.problem.tasks_list
                     if st_min - 5 <= current_solution.get_start_time(t) <= st_max + 5
                 ]
-                subtasks = set(tasks)
-                return subtasks, self.set_tasks.difference(subtasks)
+                tasks_subset = set(tasks)
+                return tasks_subset, self.set_tasks.difference(tasks_subset)
             random.shuffle(sorted_constraints)
-            subtasks = set()
-            len_subtasks = 0
+            tasks_subset = set()
+            len_tasks_subset = 0
             j = 0
             while (
                 j <= len(sorted_constraints) - 1
-                and len_subtasks < 2 * self.nb_jobs_subproblem
+                and len_tasks_subset < 2 * self.nb_jobs_subproblem
             ):
                 t1, t2 = sorted_constraints[j][1], sorted_constraints[j][2]
-                subtasks.add(t1)
-                subtasks.add(t2)
+                tasks_subset.add(t1)
+                tasks_subset.add(t2)
                 if t1 in self.graph.index_components:
-                    subtasks.update(
+                    tasks_subset.update(
                         self.graph.components_graph_constraints[
                             self.graph.index_components[t1]
                         ]
@@ -1228,26 +1240,28 @@ class NeighborConstraintBreaks(NeighborBuilder):
                             self.graph.index_components[t1]
                         ]
                     ):
-                        subtasks.update(self.graph.get_next_activities(c))
-                        subtasks.update(self.graph.get_descendants_activities(c))
-                        subtasks.update(self.graph.get_ancestors_activities(c))
-                        subtasks.update(self.graph.get_pred_activities(c))
+                        tasks_subset.update(self.graph.get_next_activities(c))
+                        tasks_subset.update(self.graph.get_descendants_activities(c))
+                        tasks_subset.update(self.graph.get_ancestors_activities(c))
+                        tasks_subset.update(self.graph.get_pred_activities(c))
                 else:
-                    subtasks.update(list(self.graph.get_next_activities(t1)))
-                    subtasks.update(list(self.graph.get_pred_activities(t1)))
-                len_subtasks = len(subtasks)
+                    tasks_subset.update(list(self.graph.get_next_activities(t1)))
+                    tasks_subset.update(list(self.graph.get_pred_activities(t1)))
+                len_tasks_subset = len(tasks_subset)
                 j += 1
-            if len_subtasks < self.nb_jobs_subproblem:
-                subtasks, _ = self.other.find_subtasks(
-                    current_solution=current_solution, subtasks=subtasks
+            if len_tasks_subset < self.nb_jobs_subproblem:
+                tasks_subset, _ = self.other.find_tasks_subset(
+                    current_solution=current_solution, tasks_subset=tasks_subset
                 )
-            len_subtasks = len(subtasks)
-            if len_subtasks > self.nb_jobs_subproblem:
-                subtasks = set(random.sample(list(subtasks), self.nb_jobs_subproblem))
-            return subtasks, self.set_tasks.difference(subtasks)
+            len_tasks_subset = len(tasks_subset)
+            if len_tasks_subset > self.nb_jobs_subproblem:
+                tasks_subset = set(
+                    random.sample(list(tasks_subset), self.nb_jobs_subproblem)
+                )
+            return tasks_subset, self.set_tasks.difference(tasks_subset)
         else:
-            return self.other.find_subtasks(
-                current_solution=current_solution, subtasks=subtasks
+            return self.other.find_tasks_subset(
+                current_solution=current_solution, tasks_subset=tasks_subset
             )
 
 
@@ -1266,18 +1280,22 @@ class NeighborBuilderMix(NeighborBuilder):
         self.index_np = np.array(range(len(self.list_neighbor)), dtype=np.int_)
         self.verbose = verbose
 
-    def find_subtasks(
-        self, current_solution: RcpspSolution, subtasks: Optional[set[Hashable]] = None
+    def find_tasks_subset(
+        self,
+        current_solution: RcpspSolution,
+        tasks_subset: Optional[set[Hashable]] = None,
     ) -> tuple[set[Hashable], set[Hashable]]:
         choice = np.random.choice(self.index_np, size=1, p=self.weight_neighbor)[0]
-        return self.list_neighbor[choice].find_subtasks(
-            current_solution=current_solution, subtasks=subtasks
+        return self.list_neighbor[choice].find_tasks_subset(
+            current_solution=current_solution, tasks_subset=tasks_subset
         )
 
 
 class NeighborBuilderTimeWindow(NeighborBuilder):
-    def find_subtasks(
-        self, current_solution: ANY_SOLUTION, subtasks: Optional[set[Hashable]] = None
+    def find_tasks_subset(
+        self,
+        current_solution: ANY_SOLUTION,
+        tasks_subset: Optional[set[Hashable]] = None,
     ) -> tuple[set[Hashable], set[Hashable]]:
         last_time = current_solution.get_end_time(self.problem.sink_task)
         if self.current_time_window[0] >= last_time:
@@ -1343,19 +1361,21 @@ class BasicConstraintBuilder:
             if params_constraint_builder is not None
             else self.params_constraint_builder
         )
-        subtasks_1, subtasks_2 = self.neighbor_builder.find_subtasks(
+        tasks_subset_1, tasks_subset_2 = self.neighbor_builder.find_tasks_subset(
             current_solution=current_solution
         )
         logger.debug(self.__class__.__name__)
-        logger.debug(f"{len(subtasks_1)} in first set, {len(subtasks_2)} in second set")
+        logger.debug(
+            f"{len(tasks_subset_1)} in first set, {len(tasks_subset_2)} in second set"
+        )
         list_strings = self.func(
             current_solution=current_solution,
             cp_solver=cp_solver,
-            tasks_primary=subtasks_1,
-            tasks_secondary=subtasks_2,
+            tasks_primary=tasks_subset_1,
+            tasks_secondary=tasks_subset_2,
             params_constraints=p,
         )
-        return list_strings, subtasks_1, subtasks_2
+        return list_strings, tasks_subset_1, tasks_subset_2
 
 
 class ObjectiveSubproblem(Enum):
@@ -1414,7 +1434,7 @@ class ConstraintHandlerScheduling(BaseSchedulingMznConstraintHandler):
         problem: ANY_RCPSP,
         basic_constraint_builder: BasicConstraintBuilder,
         params_list: list[ParamsConstraintBuilder] = None,
-        use_makespan_of_subtasks: bool = True,
+        use_makespan_of_tasks_subset: bool = True,
         objective_subproblem: ObjectiveSubproblem = ObjectiveSubproblem.GLOBAL_MAKESPAN,
         verbose: bool = True,
     ):
@@ -1452,9 +1472,9 @@ class ConstraintHandlerScheduling(BaseSchedulingMznConstraintHandler):
             ]
         else:
             self.params_list = params_list
-        self.use_makespan_of_subtasks = use_makespan_of_subtasks
+        self.use_makespan_of_tasks_subset = use_makespan_of_tasks_subset
         self.objective_subproblem = objective_subproblem
-        if self.use_makespan_of_subtasks:
+        if self.use_makespan_of_tasks_subset:
             self.objective_subproblem = ObjectiveSubproblem.MAKESPAN_SUBTASKS
         self.verbose = verbose
 
@@ -1495,8 +1515,8 @@ class ConstraintHandlerScheduling(BaseSchedulingMznConstraintHandler):
             p = self.params_list[min(len(self.params_list) - 1, 1)]
         (
             list_strings,
-            subtasks_1,
-            subtasks_2,
+            tasks_subset_1,
+            tasks_subset_2,
         ) = self.basic_constraint_builder.return_constraints(
             current_solution=current_solution,
             cp_solver=solver,
@@ -1542,9 +1562,11 @@ class ConstraintHandlerScheduling(BaseSchedulingMznConstraintHandler):
                 )
             strings = []
             if self.objective_subproblem == ObjectiveSubproblem.MAKESPAN_SUBTASKS:
-                strings = solver.constraint_objective_max_time_set_of_jobs(subtasks_1)
+                strings = solver.constraint_objective_max_time_set_of_jobs(
+                    tasks_subset_1
+                )
                 current_max = max(
-                    [current_solution.get_end_time(t) for t in subtasks_1]
+                    [current_solution.get_end_time(t) for t in tasks_subset_1]
                 )
                 strings += ["constraint objective<=" + str(current_max) + ";\n"]
             elif self.objective_subproblem == ObjectiveSubproblem.GLOBAL_MAKESPAN:
@@ -1552,22 +1574,22 @@ class ConstraintHandlerScheduling(BaseSchedulingMznConstraintHandler):
                     self.problem.sink_task
                 )
             elif self.objective_subproblem == ObjectiveSubproblem.SUM_START_SUBTASKS:
-                strings = solver.constraint_sum_of_starting_time(subtasks_1)
+                strings = solver.constraint_sum_of_starting_time(tasks_subset_1)
                 sum_end = sum(
                     [
                         (10 if t == self.problem.sink_task else 1)
                         * current_solution.get_start_time(t)
-                        for t in subtasks_1
+                        for t in tasks_subset_1
                     ]
                 )
                 strings += ["constraint objective<=" + str(sum_end) + ";\n"]
             elif self.objective_subproblem == ObjectiveSubproblem.SUM_END_SUBTASKS:
-                strings = solver.constraint_sum_of_ending_time(subtasks_1)
+                strings = solver.constraint_sum_of_ending_time(tasks_subset_1)
                 sum_end = sum(
                     [
                         (10 if t == self.problem.sink_task else 1)
                         * current_solution.get_end_time(t)
-                        for t in subtasks_1
+                        for t in tasks_subset_1
                     ]
                 )
                 strings += ["constraint objective<=" + str(sum_end) + ";\n"]

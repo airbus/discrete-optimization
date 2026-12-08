@@ -253,8 +253,8 @@ class CpRcpspSolver(MinizincCpSolver, RcpspSolver):
         s = "constraint (s[" + str(ind) + "]+d[" + str(ind) + "]==objective);\n"
         return [s]
 
-    def constraint_sum_of_ending_time(self, set_subtasks: set[Hashable]):
-        indexes = [self.index_in_minizinc[s] for s in set_subtasks]
+    def constraint_sum_of_ending_time(self, tasks_subset: set[Hashable]):
+        indexes = [self.index_in_minizinc[s] for s in tasks_subset]
         s = (
             """int: nb_indexes="""
             + str(len(indexes))
@@ -266,8 +266,8 @@ class CpRcpspSolver(MinizincCpSolver, RcpspSolver):
         )
         return [s]
 
-    def constraint_sum_of_starting_time(self, set_subtasks: set[Hashable]):
-        indexes = [self.index_in_minizinc[s] for s in set_subtasks]
+    def constraint_sum_of_starting_time(self, tasks_subset: set[Hashable]):
+        indexes = [self.index_in_minizinc[s] for s in tasks_subset]
         s = (
             """int: nb_indexes="""
             + str(len(indexes))
@@ -547,8 +547,8 @@ class CpMultimodeRcpspSolver(MinizincCpSolver, RcpspSolver):
             ]
         return s
 
-    def constraint_sum_of_ending_time(self, set_subtasks: set[Hashable]):
-        indexes = [self.index_in_minizinc[s] for s in set_subtasks]
+    def constraint_sum_of_ending_time(self, tasks_subset: set[Hashable]):
+        indexes = [self.index_in_minizinc[s] for s in tasks_subset]
         s = (
             """int: nb_indexes="""
             + str(len(indexes))
@@ -560,8 +560,8 @@ class CpMultimodeRcpspSolver(MinizincCpSolver, RcpspSolver):
         )
         return [s]
 
-    def constraint_sum_of_starting_time(self, set_subtasks: set[Hashable]):
-        indexes = [self.index_in_minizinc[s] for s in set_subtasks]
+    def constraint_sum_of_starting_time(self, tasks_subset: set[Hashable]):
+        indexes = [self.index_in_minizinc[s] for s in tasks_subset]
         s = (
             """int: nb_indexes="""
             + str(len(indexes))
@@ -817,8 +817,8 @@ class CPMultimodeWithFakeTaskRcpspSolver(CpMultimodeRcpspSolver):
             ]
         return s
 
-    def constraint_sum_of_ending_time(self, set_subtasks: set[Hashable]):
-        indexes = [self.index_in_minizinc[s] for s in set_subtasks]
+    def constraint_sum_of_ending_time(self, tasks_subset: set[Hashable]):
+        indexes = [self.index_in_minizinc[s] for s in tasks_subset]
         s = (
             """int: nb_indexes="""
             + str(len(indexes))
@@ -830,8 +830,8 @@ class CPMultimodeWithFakeTaskRcpspSolver(CpMultimodeRcpspSolver):
         )
         return [s]
 
-    def constraint_sum_of_starting_time(self, set_subtasks: set[Hashable]):
-        indexes = [self.index_in_minizinc[s] for s in set_subtasks]
+    def constraint_sum_of_starting_time(self, tasks_subset: set[Hashable]):
+        indexes = [self.index_in_minizinc[s] for s in tasks_subset]
         s = (
             """int: nb_indexes="""
             + str(len(indexes))
@@ -1239,9 +1239,9 @@ class CpMultimodePreemptiveRcpspSolver(MinizincCpSolver, RcpspSolver):
         )
         return [s]
 
-    def constraint_sum_of_ending_time(self, set_subtasks: set[Hashable]):
-        indexes = [self.index_in_minizinc[s] for s in set_subtasks]
-        weights = [10 if s == self.problem.sink_task else 1 for s in set_subtasks]
+    def constraint_sum_of_ending_time(self, tasks_subset: set[Hashable]):
+        indexes = [self.index_in_minizinc[s] for s in tasks_subset]
+        weights = [10 if s == self.problem.sink_task else 1 for s in tasks_subset]
         s = (
             """int: nb_indexes="""
             + str(len(indexes))
@@ -1256,9 +1256,9 @@ class CpMultimodePreemptiveRcpspSolver(MinizincCpSolver, RcpspSolver):
         )
         return [s]
 
-    def constraint_sum_of_starting_time(self, set_subtasks: set[Hashable]):
-        indexes = [self.index_in_minizinc[s] for s in set_subtasks]
-        weights = [10 if s == self.problem.sink_task else 1 for s in set_subtasks]
+    def constraint_sum_of_starting_time(self, tasks_subset: set[Hashable]):
+        indexes = [self.index_in_minizinc[s] for s in tasks_subset]
+        weights = [10 if s == self.problem.sink_task else 1 for s in tasks_subset]
 
         s = (
             """int: nb_indexes="""

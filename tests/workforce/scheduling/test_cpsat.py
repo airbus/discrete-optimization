@@ -401,43 +401,43 @@ def test_objective_global_makespan(problem):
     assert solver.solver.ObjectiveValue() == sol.get_max_end_time()
 
 
-def test_objective_subtasks_makespan(problem):
+def test_objective_tasks_subset_makespan(problem):
     solver = CPSatAllocSchedulingSolver(problem)
     sol: AllocSchedulingSolution
     solver.init_model()
-    subtasks = ["80719", "21963"]
+    tasks_subset = ["80719", "21963"]
 
-    objective = solver.get_subtasks_makespan_variable(subtasks)
+    objective = solver.get_tasks_subset_makespan_variable(tasks_subset)
     solver.minimize_variable(objective)
     sol, _ = solver.solve(callbacks=[NbIterationStopper(nb_iteration_max=1)])[-1]
     assert solver.solver.ObjectiveValue() == max(
-        sol.get_end_time(task) for task in subtasks
+        sol.get_end_time(task) for task in tasks_subset
     )
 
 
-def test_objective_subtasks_sum_starts(problem):
+def test_objective_tasks_subset_sum_starts(problem):
     solver = CPSatAllocSchedulingSolver(problem)
     sol: AllocSchedulingSolution
     solver.init_model()
-    subtasks = ["80719", "21963"]
-    objective = solver.get_subtasks_sum_start_time_variable(subtasks)
+    tasks_subset = ["80719", "21963"]
+    objective = solver.get_tasks_subset_sum_start_time_variable(tasks_subset)
     solver.minimize_variable(objective)
     sol, _ = solver.solve(callbacks=[NbIterationStopper(nb_iteration_max=1)])[-1]
     assert solver.solver.ObjectiveValue() == sum(
-        sol.get_start_time(task) for task in subtasks
+        sol.get_start_time(task) for task in tasks_subset
     )
 
 
-def test_objective_subtasks_sum_ends(problem):
+def test_objective_tasks_subset_sum_ends(problem):
     solver = CPSatAllocSchedulingSolver(problem)
     sol: AllocSchedulingSolution
     solver.init_model()
-    subtasks = ["80719", "21963"]
-    objective = solver.get_subtasks_sum_end_time_variable(subtasks)
+    tasks_subset = ["80719", "21963"]
+    objective = solver.get_tasks_subset_sum_end_time_variable(tasks_subset)
     solver.minimize_variable(objective)
     sol, _ = solver.solve(callbacks=[NbIterationStopper(nb_iteration_max=1)])[-1]
     assert solver.solver.ObjectiveValue() == sum(
-        sol.get_end_time(task) for task in subtasks
+        sol.get_end_time(task) for task in tasks_subset
     )
 
 

@@ -145,7 +145,7 @@ class TasksConstraintHandler(ConstraintHandler, Generic[Task]):
         )
 
         # split tasks
-        (tasks_primary, tasks_secondary) = self.neighbor_builder.find_subtasks(
+        (tasks_primary, tasks_secondary) = self.neighbor_builder.find_tasks_subset(
             current_solution=current_solution
         )
         logger.debug(self.__class__.__name__)
@@ -169,8 +169,8 @@ class TasksConstraintHandler(ConstraintHandler, Generic[Task]):
             if isinstance(current_solution, SchedulingSolution) and isinstance(
                 solver, SchedulingSolver
             ):
-                objective = solver.get_subtasks_makespan_variable(
-                    subtasks=tasks_primary
+                objective = solver.get_tasks_subset_makespan_variable(
+                    tasks_subset=tasks_primary
                 )
         elif self.objective_subproblem == ObjectiveSubproblem.GLOBAL_MAKESPAN:
             if isinstance(current_solution, SchedulingSolution) and isinstance(
@@ -181,15 +181,15 @@ class TasksConstraintHandler(ConstraintHandler, Generic[Task]):
             if isinstance(current_solution, SchedulingSolution) and isinstance(
                 solver, SchedulingSolver
             ):
-                objective = solver.get_subtasks_sum_start_time_variable(
-                    subtasks=tasks_primary
+                objective = solver.get_tasks_subset_sum_start_time_variable(
+                    tasks_subset=tasks_primary
                 )
         elif self.objective_subproblem == ObjectiveSubproblem.SUM_END_SUBTASKS:
             if isinstance(current_solution, SchedulingSolution) and isinstance(
                 solver, SchedulingSolver
             ):
-                objective = solver.get_subtasks_sum_end_time_variable(
-                    subtasks=tasks_primary
+                objective = solver.get_tasks_subset_sum_end_time_variable(
+                    tasks_subset=tasks_primary
                 )
         elif self.objective_subproblem == ObjectiveSubproblem.NB_TASKS_DONE:
             if isinstance(current_solution, AllocationSolution) and isinstance(

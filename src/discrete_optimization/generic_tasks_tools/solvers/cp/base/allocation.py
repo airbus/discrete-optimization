@@ -334,17 +334,17 @@ class AllocationCpSolver(
                     )
 
     def add_incompatible_unary_allocation_constraints(self):
-        for subtasks in self.problem.get_incompatible_unary_allocation():
-            if len(subtasks) >= 2:
+        for tasks_subset in self.problem.get_incompatible_unary_allocation():
+            if len(tasks_subset) >= 2:
                 potential_unary_resources = set().union(
-                    *(self.compatible_unary_resources(task) for task in subtasks)
+                    *(self.compatible_unary_resources(task) for task in tasks_subset)
                 )
                 for ur in potential_unary_resources:
                     self.add_at_most_one(
                         self.get_task_unary_resource_is_present_variable(
                             task=task, unary_resource=ur
                         )
-                        for task in subtasks
+                        for task in tasks_subset
                     )
 
     def add_allocation_constraints(self):

@@ -32,7 +32,7 @@ class SchedulingCpSolver(TasksCpSolver[Task], SchedulingSolver[Task]):
     _makespan: Optional[LinearExpr] = None
     """Internal variable use to define the global makespan."""
 
-    _subtasks_makespan: Optional[LinearExpr] = None
+    _tasks_subset_makespan: Optional[LinearExpr] = None
     """Internal variable use to define the partial makespan."""
 
     constraints_on_makespan: Optional[list[Any]] = None
@@ -42,7 +42,7 @@ class SchedulingCpSolver(TasksCpSolver[Task], SchedulingSolver[Task]):
         """Init cp model and reset stored variables if any."""
         super().init_model(**kwargs)
         self._makespan = None
-        self._subtasks_makespan = None
+        self._tasks_subset_makespan = None
         self.constraints_on_makespan = None
 
     @abstractmethod
@@ -112,15 +112,15 @@ class SchedulingCpSolver(TasksCpSolver[Task], SchedulingSolver[Task]):
             )
         return self._makespan
 
-    def _get_subtasks_makespan_var(self) -> LinearExpr:
-        """Get the makespan variable used to track subtasks makespan."""
-        if self._subtasks_makespan is None:
-            self._subtasks_makespan = self.create_int_var(
+    def _get_tasks_subset_makespan_var(self) -> LinearExpr:
+        """Get the makespan variable used to track tasks_subset makespan."""
+        if self._tasks_subset_makespan is None:
+            self._tasks_subset_makespan = self.create_int_var(
                 lb=0,  # lower bound for any tasks subset
                 ub=self.get_makespan_upper_bound(),
-                name="subtasks_makespan",
+                name="tasks_subset_makespan",
             )
-        return self._subtasks_makespan
+        return self._tasks_subset_makespan
 
     def remove_constraints_on_objective(self) -> None:
         if self.constraints_on_makespan is not None:
@@ -141,35 +141,37 @@ class SchedulingCpSolver(TasksCpSolver[Task], SchedulingSolver[Task]):
         )
         return makespan
 
-    def get_subtasks_makespan_variable(self, subtasks: Iterable[Task]) -> LinearExpr:
+    def get_tasks_subset_makespan_variable(
+        self, tasks_subset: Iterable[Task]
+    ) -> LinearExpr:
         # remove previous constraints on makespan variable from cp model
         self.remove_constraints_on_objective()
         # get makespan variable
-        makespan = self._get_subtasks_makespan_var()
+        makespan = self._get_tasks_subset_makespan_var()
         # update those constraints
         self.constraints_on_makespan = self.add_max_equality(
             makespan,
             [
                 self.get_task_start_or_end_variable(task, StartOrEnd.END)
-                for task in subtasks
+                for task in tasks_subset
             ],
         )
         return makespan
 
-    def get_subtasks_sum_end_time_variable(
-        self, subtasks: Iterable[Task]
+    def get_tasks_subset_sum_end_time_variable(
+        self, tasks_subset: Iterable[Task]
     ) -> LinearExpr:
         self.remove_constraints_on_objective()
         return self.sum(
             self.get_task_start_or_end_variable(task, StartOrEnd.END)
-            for task in subtasks
+            for task in tasks_subset
         )
 
-    def get_subtasks_sum_start_time_variable(
-        self, subtasks: Iterable[Task]
+    def get_tasks_subset_sum_start_time_variable(
+        self, tasks_subset: Iterable[Task]
     ) -> LinearExpr:
         self.remove_constraints_on_objective()
         return self.sum(
             self.get_task_start_or_end_variable(task, StartOrEnd.START)
-            for task in subtasks
+            for task in tasks_subset
         )
