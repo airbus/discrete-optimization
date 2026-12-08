@@ -8,8 +8,8 @@ from discrete_optimization.generic_tasks_tools.base import Task
 from discrete_optimization.generic_tasks_tools.resource_usage_by_unary import (
     CumulativeResourceUsageByUnaryResourceProblem,
 )
-from discrete_optimization.generic_tasks_tools.solvers.cp.base.allocation import (
-    MultimodeAllocationCpSolver,
+from discrete_optimization.generic_tasks_tools.solvers.cp.base.allocation_preemptive import (
+    MultimodeAllocationPreemptiveCpSolver,
 )
 from discrete_optimization.generic_tasks_tools.solvers.cp.base.cumulative_resource import (
     CumulativeResource,
@@ -26,7 +26,7 @@ from discrete_optimization.generic_tasks_tools.solvers.cp.base.utils import (
 
 
 class ResourceUsageByUnaryResourceCpSolver(
-    MultimodeAllocationCpSolver[Task, UnaryResource],
+    MultimodeAllocationPreemptiveCpSolver[Task, UnaryResource],
     CumulativeResourceSchedulingCpSolver[
         Task, CumulativeResource, OtherCalendarResource
     ],
@@ -37,7 +37,7 @@ class ResourceUsageByUnaryResourceCpSolver(
     ]
     unary_dependent_demand_resource_task_initialized: bool = False
     unary_dependent_demands_cumulative_resource_vars: dict[
-        Task, dict[CumulativeResource, dict[UnaryResource, LinearExpr]]
+        Task, dict[CumulativeResource, dict[UnaryResource, tuple[LinearExpr, ...]]]
     ]
     unary_dependent_demand_cumulative_modeling: ModeToValueModeling = (
         ModeToValueModeling.ENFORCE_IF
@@ -64,20 +64,25 @@ class ResourceUsageByUnaryResourceCpSolver(
                         }
                         self.unary_dependent_demands_cumulative_resource_vars[task][r][
                             ur
-                        ] = create_variable_function_of_mode_on_solver(
-                            solver=self,
-                            name=f"unary_dependent_{task}_{r}_{ur}",
-                            mode2value=possible_values,
-                            task=task,
-                            modeling=self.unary_dependent_demand_cumulative_modeling,
-                            conditional_var=self.get_task_unary_resource_is_present_variable(
-                                task=task, unary_resource=ur
-                            ),
+                        ] = tuple(
+                            create_variable_function_of_mode_on_solver(
+                                solver=self,
+                                name=f"unary_dependent_{task}_{i_subtask}_{r}_{ur}",
+                                mode2value=possible_values,
+                                task=task,
+                                modeling=self.unary_dependent_demand_cumulative_modeling,
+                                conditional_var=self.get_subtask_unary_resource_is_present_variable(
+                                    task=task, unary_resource=ur, i_subtask=i_subtask
+                                ),
+                            )
+                            for i_subtask in range(
+                                self.problem.get_nb_max_subtasks(task)
+                            )
                         )
         self.unary_dependent_demand_resource_task_initialized = True
 
     def get_resource_demand_from_unary(
-        self, task: Task, resource: CumulativeResource
+        self, task: Task, resource: CumulativeResource, i_subtask: int
     ) -> LinearExpr:
         if not self.unary_dependent_demand_resource_task_initialized:
             self.create_vars_for_unary_dependent_demand()
@@ -88,7 +93,7 @@ class ResourceUsageByUnaryResourceCpSolver(
                 ]
                 keys = list(d.keys())
                 if len(keys) == 1:
-                    return d[keys[0]]
+                    return d[keys[0]][i_subtask]
                 else:
-                    return self.sum([d[k] for k in keys])
+                    return self.sum([d[k][i_subtask] for k in keys])
         return 0

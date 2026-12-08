@@ -24,6 +24,7 @@ from discrete_optimization.generic_tasks_tools.generic_scheduling import (
 )
 from discrete_optimization.generic_tasks_tools.generic_scheduling_utils import (
     RawSolution,
+    SubTaskVariable,
     TaskVariable,
 )
 from discrete_optimization.generic_tasks_tools.multimode import SinglemodeProblem
@@ -43,8 +44,8 @@ from discrete_optimization.generic_tasks_tools.solvers.cp.base.calendar_preempti
 from discrete_optimization.generic_tasks_tools.solvers.cp.base.generic_scheduling import (
     GenericSchedulingCpSolver,
 )
-from discrete_optimization.generic_tasks_tools.solvers.cp.base.multimode_scheduling import (
-    SinglemodeSchedulingCpSolver,
+from discrete_optimization.generic_tasks_tools.solvers.cp.base.multimode_preemptive import (
+    SinglemodePreemptiveCpSolver,
 )
 from discrete_optimization.generic_tasks_tools.solvers.cp.base.objectives.objective_modeler import (
     ObjectiveModelerCp,
@@ -166,6 +167,8 @@ class GenericSchedulingAutoCpSolver(
     # Task start/end bounds settings
     use_cpm_for_task_bounds = False
     """Flag telling whether cpm should be used to refine task bounds."""
+    use_cpm_for_subtask_bounds = True
+    """Flag telling whether cpm should be used to refine subtask bounds."""
     # Multimode settings
     duplicate_start_var_per_mode = False
     """Whether adding a start variable for each task mode."""
@@ -194,20 +197,22 @@ class GenericSchedulingAutoCpSolver(
     logging_objectives: bool = False
 
     # cp variables
-    start_or_end_variables: dict[tuple[Task, StartOrEnd], LinearExpr]
+    start_or_end_variables: dict[tuple[Task, int, StartOrEnd], LinearExpr]
+    i_last_subtask: dict[Task, int]
+    nb_subtasks: dict[Task, int]
+    subtask_is_present: dict[tuple[Task, int], LinearExpr]
     duration_variables: dict[Task, LinearExpr]
-    task_interval_variables = dict[Task, IntervalVar]
+    subtask_duration_variables: dict[tuple[Task, int], LinearExpr]
+    active_duration_variables: dict[Task, LinearExpr]
+    subtask_interval_variables = dict[tuple[Task, int], IntervalVar]
     modes_is_present: dict[Task, dict[int, LinearExpr]]
-    modes_intervals: dict[Task, dict[int, IntervalVar]]
-    modes_start_variables: dict[Task, dict[int, LinearExpr]]
-    allocation_is_present: dict[Task, dict[UnaryResource, LinearExpr]]
-    allocation_intervals: dict[Task, dict[UnaryResource, IntervalVar]]
-    skill_variables: dict[Task, dict[UnaryResource, dict[Skill, LinearExpr]]]
-    demand_variables: dict[Task, dict[AnyResource, LinearExpr]]
-    energy_variables: dict[Task, dict[AnyResource, LinearExpr]]
-    mode_cost_variables: dict[Task, LinearExpr]
+    modes_intervals: dict[tuple[Task, int, int], IntervalVar]
+    modes_start_variables: dict[tuple[Task, int, int], LinearExpr]
+    allocation_is_present: dict[tuple[Task, int, UnaryResource], LinearExpr]
+    allocation_intervals: dict[tuple[Task, int, UnaryResource], IntervalVar]
+    skill_variables: dict[tuple[Task, int, UnaryResource], dict[Skill, LinearExpr]]
+    energy_variables: dict[tuple[Task, AnyResource], LinearExpr]
     task_is_scheduled: dict[Task, LinearExpr]
-    unary_resource_cost_variables: dict[Task, dict[UnaryResource, LinearExpr]]
     all_used_variables: dict[AnyResource, LinearExpr]
     """Variables tracking whether a (unary, cumulative, or non-renewable) resource has been used at least once."""
     all_used_variables_created = False
@@ -257,7 +262,8 @@ class GenericSchedulingAutoCpSolver(
 
         """
         return not self.no_scheduling and (
-            (
+            self.problem.has_preemptible_tasks()
+            or (
                 # no optional interval per mode created => task intervals needed for end-start=duration constraint
                 self.avoid_interval_optional_for_cumulative_resources
             )
@@ -299,12 +305,30 @@ class GenericSchedulingAutoCpSolver(
 
         - if `use_cpm_for_task_bounds`, propagate bounds forward and backward in the precedence by
         using the min possible duration for the task.
-        - else only use min possible duration with 0, new_horizon (set by the solver in `self.get_makespan_upper_bound()`)
+        - else only use min/max possible duration with 0, new_horizon (set by the solver in `self.get_makespan_upper_bound()`)
 
         """
         self.tasks_bounds = self.problem.compute_tighter_task_bounds(
             use_cpm=self.use_cpm_for_task_bounds,
             horizon=self.get_makespan_upper_bound(),
+        )
+
+    def compute_subtask_bounds(self) -> None:
+        """Compute bounds for subtasks.
+
+        - if `use_cpm_for_subtask_bounds`, propagate bounds forward and backward in the precedence by
+        using the min possible duration for the subtask.
+        - else only use task bounds + min possible task duration and subtask duration
+
+        Note: here we model subtasks other than the first as 0-duration intervals when absent.
+
+
+        """
+        self.subtasks_bounds = self.problem.compute_subtasks_bounds(
+            horizon=self.get_makespan_upper_bound(),
+            tasks_bounds=self.tasks_bounds,
+            absent_subtask_as_zero_duration=True,
+            use_cpm_for_subtask_bounds=self.use_cpm_for_subtask_bounds,
         )
 
     def get_makespan_lower_bound(self) -> int:
@@ -313,22 +337,23 @@ class GenericSchedulingAutoCpSolver(
             horizon=self.get_makespan_upper_bound(),
         )
 
-    def get_task_start_or_end_lower_bound(
-        self, task: Task, start_or_end: StartOrEnd
+    def get_subtask_start_or_end_lower_bound(
+        self, task: Task, i_subtask: int, start_or_end: StartOrEnd
     ) -> int:
-        """Get a lower bound on start or end of a given task.
+        """Get a lower bound on start or end of a given subtask.
 
-        Use either the bounds given in `__init__()` or computed via `compute_tasks_bounds()`.
+        Use either the bounds given in `__init__()` or computed via `compute_subtasks_bounds()`.
 
         Args:
             task:
+            i_subtask:
             start_or_end:
 
         Returns:
 
         """
         start_lower_bound, end_lower_bound, start_upper_bound, end_upper_bound = (
-            self.tasks_bounds[task]
+            self.subtasks_bounds[task][i_subtask]
         )
         match start_or_end:
             case StartOrEnd.START:
@@ -336,22 +361,23 @@ class GenericSchedulingAutoCpSolver(
             case _:
                 return end_lower_bound
 
-    def get_task_start_or_end_upper_bound(
-        self, task: Task, start_or_end: StartOrEnd
+    def get_subtask_start_or_end_upper_bound(
+        self, task: Task, i_subtask: int, start_or_end: StartOrEnd
     ) -> int:
-        """Get an upper bound on start or end of a given task.
+        """Get an upper bound on start or end of a given subtask.
 
-        Use either the bounds given in `__init__()` or computed via `compute_tasks_bounds()`.
+        Use either the bounds given in `__init__()` or computed via `compute_subtasks_bounds()`.
 
         Args:
             task:
+            i_subtask:
             start_or_end:
 
         Returns:
 
         """
         start_lower_bound, end_lower_bound, start_upper_bound, end_upper_bound = (
-            self.tasks_bounds[task]
+            self.subtasks_bounds[task][i_subtask]
         )
         match start_or_end:
             case StartOrEnd.START:
@@ -362,7 +388,9 @@ class GenericSchedulingAutoCpSolver(
     def init_model(
         self,
         tasks_bounds: Optional[dict[Task, tuple[int, int, int, int]]] = None,
+        subtasks_bounds: Optional[dict[Task, list[tuple[int, int, int, int]]]] = None,
         use_cpm_for_task_bounds: Optional[bool] = None,
+        use_cpm_for_subtask_bounds: Optional[bool] = None,
         avoid_interval_optional_for_unary_resources: Optional[bool] = None,
         avoid_interval_optional_for_cumulative_resources: Optional[bool] = None,
         duplicate_start_var_per_mode: Optional[bool] = None,
@@ -391,6 +419,8 @@ class GenericSchedulingAutoCpSolver(
             )
         if use_cpm_for_task_bounds is not None:
             self.use_cpm_for_task_bounds = use_cpm_for_task_bounds
+        if use_cpm_for_subtask_bounds is not None:
+            self.use_cpm_for_subtask_bounds = use_cpm_for_subtask_bounds
         if use_energy_constraints is not None:
             self.use_energy_constraints = use_energy_constraints
         if keep_only_most_nested_energy_constraints is not None:
@@ -413,12 +443,15 @@ class GenericSchedulingAutoCpSolver(
             self.demand_non_renewable_modeling = demand_non_renewable_modeling
         if calendar_preemptive_modeling is not None:
             self.calendar_preemptive_modeling = calendar_preemptive_modeling
-        # pre-compute tasks start/end bounds ?
-        if tasks_bounds is None:
-            self.compute_task_bounds()
+        # pre-compute (sub)tasks start/end bounds ?
+        if subtasks_bounds is None:
+            if tasks_bounds is None:
+                self.compute_task_bounds()
+            else:
+                self.tasks_bounds = tasks_bounds
+            self.compute_subtask_bounds()
         else:
-            self.tasks_bounds = tasks_bounds
-
+            self.subtasks_bounds = subtasks_bounds
         self._reset_variables()
         self._create_variables()
         self._add_constraints()
@@ -427,21 +460,21 @@ class GenericSchedulingAutoCpSolver(
     def _reset_variables(self):
         """Forget about previous variables."""
         self.start_or_end_variables = {}
-        self.start_or_end_when_present_variables = {}
+        self.i_last_subtask = {}
+        self.nb_subtasks = {}
         self.duration_variables = {}
-        self.task_interval_variables = {}
+        self.subtask_duration_variables = {}
+        self.active_duration_variables = {}
+        self.subtask_interval_variables = {}
+        self.subtask_is_present = {}
         self.task_is_scheduled = {}
         self.modes_is_present = {}
         self.modes_intervals = {}
         self.modes_start_variables = {}
-        self.demand_variables = {}
         self.energy_variables = {}
         self.allocation_is_present = {}
         self.allocation_intervals = {}
         self.skill_variables = {}
-        self.mode_cost_variables = {}
-        self.unary_resource_cost_variables = {}
-
         self.all_used_variables_created = False
         self.all_used_variables = {}
         self.resource_level_variables_created = False
@@ -450,7 +483,7 @@ class GenericSchedulingAutoCpSolver(
 
     def _create_variables(self):
         self._create_present_variables()
-        self._create_start_or_end_variables()
+        self._create_subtasks_variables()
         self._create_mode_variables()
         if self.needs_duration_variables or self.needs_task_intervals:
             self._create_task_duration_and_interval_variables()
@@ -459,35 +492,121 @@ class GenericSchedulingAutoCpSolver(
         if self.use_energy_constraints:
             self._create_energy_variables()
 
-    def _create_start_or_end_variables(self):
-        if self.no_scheduling:
-            # do not create start and end variables
-            return
-
+    def _create_subtasks_variables(self):
         for task in self.problem.tasks_list:
-            for start_or_end in StartOrEnd:
-                # lower/upper bound
-                flat_intervals = [
-                    self.get_task_start_or_end_lower_bound(
-                        task=task, start_or_end=start_or_end
-                    ),
-                    self.get_task_start_or_end_upper_bound(
-                        task=task, start_or_end=start_or_end
-                    ),
-                ]
-                if task in self.task_is_scheduled:
-                    # if optional task, add value 0 (when task is absent)
-                    if flat_intervals[0] > 0:
-                        flat_intervals = [0, 0] + flat_intervals
-                start_or_end_var = self.create_int_var_from_flat_intervals(
-                    flat_intervals=flat_intervals,
-                    name=f"{start_or_end.value}_{task}",
-                )
-                if task in self.task_is_scheduled:
-                    self.add_implication(
-                        ~self.task_is_scheduled[task], start_or_end_var == 0
+            nb_max_subtasks = self.problem.get_nb_max_subtasks(task)
+            self.i_last_subtask[task] = nb_max_subtasks - 1
+            self.nb_subtasks[task] = nb_max_subtasks
+            for i_subtask in range(nb_max_subtasks):
+                # create is_present_subtask
+                if i_subtask == 0:
+                    # first subtask presence = task presence
+                    if task in self.task_is_scheduled:
+                        subtask_is_present = self.task_is_scheduled[task]
+                    else:
+                        subtask_is_present = True
+                else:
+                    # next subtask presence = non-zero duration subtask
+                    subtask_is_present = self.create_bool_var(
+                        f"is_present_subtask_{task}_{i_subtask}"
                     )
-                self.start_or_end_variables[task, start_or_end] = start_or_end_var
+                self.subtask_is_present[(task, i_subtask)] = subtask_is_present
+
+                if not self.no_scheduling:
+                    # create start/end of subtask variables
+                    for start_or_end in StartOrEnd:
+                        # lower/upper bound
+                        flat_intervals = [
+                            self.get_subtask_start_or_end_lower_bound(
+                                task=task,
+                                i_subtask=i_subtask,
+                                start_or_end=start_or_end,
+                            ),
+                            self.get_subtask_start_or_end_upper_bound(
+                                task=task,
+                                i_subtask=i_subtask,
+                                start_or_end=start_or_end,
+                            ),
+                        ]
+                        if task in self.task_is_scheduled:
+                            # if optional task, add value 0 (when task is absent)
+                            if flat_intervals[0] > 0:
+                                flat_intervals = [0, 0] + flat_intervals
+                        start_or_end_var = self.create_int_var_from_flat_intervals(
+                            flat_intervals=flat_intervals,
+                            name=f"{start_or_end.value}_{task}_{i_subtask}",
+                        )
+                        if task in self.task_is_scheduled:
+                            self.add_implication(
+                                ~self.task_is_scheduled[task], start_or_end_var == 0
+                            )
+                        self.start_or_end_variables[task, i_subtask, start_or_end] = (
+                            start_or_end_var
+                        )
+
+                # In case of preemption, add min-duration constraints and constraints with previous tasks
+                if i_subtask > 0:
+                    # NB: could have only use last previous subtask instead of all previous subtasks
+                    for i_previous_subtask in range(i_subtask):
+                        previous_subtask_is_present = self.subtask_is_present[
+                            (task, i_previous_subtask)
+                        ]
+                        if not (
+                            isinstance(previous_subtask_is_present, bool)
+                            and previous_subtask_is_present
+                        ):
+                            # we are not in the case previous task = first subtask of a mandatory task
+                            self.add_implication(
+                                ~previous_subtask_is_present, ~subtask_is_present
+                            )
+
+                    if not self.no_scheduling:
+                        # absence => 0-duration subtask chained to previous one
+                        self.add_implication(
+                            ~subtask_is_present,
+                            self.start_or_end_variables[
+                                task, i_subtask, StartOrEnd.START
+                            ]
+                            == self.start_or_end_variables[
+                                task, i_subtask - 1, StartOrEnd.END
+                            ],
+                        )
+                        self.add_implication(
+                            ~subtask_is_present,
+                            self.start_or_end_variables[task, i_subtask, StartOrEnd.END]
+                            == self.start_or_end_variables[
+                                task, i_subtask - 1, StartOrEnd.END
+                            ],
+                        )
+                        # min-duration
+                        self.add_implication(
+                            subtask_is_present,
+                            self.start_or_end_variables[task, i_subtask, StartOrEnd.END]
+                            - self.start_or_end_variables[
+                                task, i_subtask, StartOrEnd.START
+                            ]
+                            >= self.problem.get_min_duration_per_subtask(task),
+                        )
+                        # min-timelag
+                        self.add_implication(
+                            subtask_is_present,
+                            self.start_or_end_variables[
+                                task, i_subtask, StartOrEnd.START
+                            ]
+                            - self.start_or_end_variables[
+                                task, i_subtask - 1, StartOrEnd.END
+                            ]
+                            >= self.problem.get_min_timelag_between_subtasks(task),
+                        )
+
+            # add min-duration constraint for first subtask, only if preempted ie next subtask is present
+            if nb_max_subtasks > 1 and not self.no_scheduling:
+                self.add_implication(
+                    self.subtask_is_present[(task, 1)],
+                    self.start_or_end_variables[task, 0, StartOrEnd.END]
+                    - self.start_or_end_variables[task, 0, StartOrEnd.START]
+                    >= self.problem.get_min_duration_per_subtask(task),
+                )
 
     def _create_task_duration_and_interval_variables(self):
         """Create task duration variables.
@@ -504,8 +623,6 @@ class GenericSchedulingAutoCpSolver(
     def _create_mode_variables(self):
         for task in self.problem.tasks_list:
             self.modes_is_present[task] = {}
-            self.modes_intervals[task] = {}
-            self.modes_start_variables[task] = {}
             modes = self.problem.get_task_modes(task=task)
             if len(modes) == 1 and not self.problem.is_optional(task):
                 # single mode (at least for this very task)
@@ -549,61 +666,176 @@ class GenericSchedulingAutoCpSolver(
     ) -> None:
         if modes is None:
             modes = self.problem.get_task_modes(task=task)
-        dur = self.problem.get_task_mode_duration(task=task, mode=mode)
+        if self.problem.is_preemptible(task):
+            # handle separately case of preemption
+            return self._create_mode_subtask_intervals_on_the_fly(
+                task=task, mode=mode, modes=modes
+            )
+
+        # no preemption: i_subtask always = 0
+        i_subtask = 0
         if self.problem.is_task_calendar_preempted(task):
             dur = self.get_duration_variable(task=task, task_interval_will_exist=True)
+        else:
+            dur = self.problem.get_task_mode_duration(task=task, mode=mode)
+
         if len(modes) == 1:  # single mode
             # create the interval var with start and end => constraint on end - start
             if task in self.task_is_scheduled:
-                self.modes_intervals[task][mode] = self.create_interval_var(
-                    start=self.start_or_end_variables[task, StartOrEnd.START],
+                self.modes_intervals[task, i_subtask, mode] = self.create_interval_var(
+                    start=self.start_or_end_variables[
+                        task, i_subtask, StartOrEnd.START
+                    ],
                     duration=dur,
-                    end=self.start_or_end_variables[task, StartOrEnd.END],
+                    end=self.start_or_end_variables[task, i_subtask, StartOrEnd.END],
                     presence=self.task_is_scheduled[task],
-                    name=f"interval_mode_{task}_{mode}",
+                    name=f"interval_mode_{task}_{i_subtask}_{mode}",
                 )
             else:
-                self.modes_intervals[task][mode] = self.create_interval_var(
-                    start=self.start_or_end_variables[task, StartOrEnd.START],
+                self.modes_intervals[task, i_subtask, mode] = self.create_interval_var(
+                    start=self.start_or_end_variables[
+                        task, i_subtask, StartOrEnd.START
+                    ],
                     duration=dur,
-                    end=self.start_or_end_variables[task, StartOrEnd.END],
-                    name=f"interval_mode_{task}_{mode}",
+                    end=self.start_or_end_variables[task, i_subtask, StartOrEnd.END],
+                    name=f"interval_mode_{task}_{i_subtask}_{mode}",
                 )
             if self.duplicate_start_var_per_mode:
-                self.modes_start_variables[task][mode] = self.start_or_end_variables[
-                    task, StartOrEnd.START
-                ]
+                self.modes_start_variables[task, i_subtask, mode] = (
+                    self.start_or_end_variables[task, i_subtask, StartOrEnd.START]
+                )
         else:  # multi mode
             is_present_mode = self.modes_is_present[task][mode]
-            start = self.start_or_end_variables[task, StartOrEnd.START]
-            end = self.start_or_end_variables[task, StartOrEnd.END]
+            start = self.start_or_end_variables[task, i_subtask, StartOrEnd.START]
+            end = self.start_or_end_variables[task, i_subtask, StartOrEnd.END]
             if self.duplicate_start_var_per_mode:
                 # create new start variable per mode to model the interval
                 start_mode = self.create_int_var(
-                    lb=self.get_task_start_or_end_lower_bound(
-                        task=task, start_or_end=StartOrEnd.START
+                    lb=self.get_subtask_start_or_end_lower_bound(
+                        task=task, i_subtask=i_subtask, start_or_end=StartOrEnd.START
                     ),
-                    ub=self.get_task_start_or_end_upper_bound(
-                        task=task, start_or_end=StartOrEnd.START
+                    ub=self.get_subtask_start_or_end_upper_bound(
+                        task=task, i_subtask=i_subtask, start_or_end=StartOrEnd.START
                     ),
-                    name=f"start_{task}_{mode}",
+                    name=f"start_{task}_{i_subtask}_{mode}",
                 )
-                self.modes_start_variables[task][mode] = start_mode
-                self.modes_intervals[task][mode] = self.create_interval_var(
+                self.modes_start_variables[task, i_subtask, mode] = start_mode
+                self.modes_intervals[task, i_subtask, mode] = self.create_interval_var(
                     start=start_mode,
                     duration=dur,
                     presence=is_present_mode,
-                    name=f"interval_mode_{task}_{mode}",
+                    name=f"interval_mode_{task}_{i_subtask}_{mode}",
                 )
                 self.add_implication(is_present_mode, start_mode == start)
                 self.add_implication(is_present_mode, start_mode + dur == end)
             else:
-                self.modes_intervals[task][mode] = self.create_interval_var(
+                self.modes_intervals[task, i_subtask, mode] = self.create_interval_var(
                     start=start,
                     duration=dur,
                     end=end,
                     presence=is_present_mode,
-                    name=f"interval_mode_{task}_{mode}",
+                    name=f"interval_mode_{task}_{i_subtask}_{mode}",
+                )
+
+    def _create_mode_subtask_intervals_on_the_fly(
+        self, task: Task, mode: int, modes: set[int]
+    ) -> None:
+        if self.problem.is_task_calendar_preempted(task):
+            raise NotImplementedError(
+                "Cannot model task both as calendar preempted and fully preemptible."
+            )
+        if self.duplicate_start_var_per_mode:
+            logger.warning(
+                "`duplicate_start_var_per_mode` is ignored for preemptible tasks."
+            )
+
+        dur = self.problem.get_task_mode_duration(task=task, mode=mode)
+        nb_subtasks = self.nb_subtasks[task]
+        # duration of subtask in given mode variables
+        subtask_durations_mode = tuple(
+            self.create_int_var(
+                lb=0
+                if task
+                in self.task_is_scheduled  # optional task =>  all durations = 0 if task absent
+                else self.problem.get_min_duration_subtask_mode(
+                    task=task,
+                    i_subtask=i_subtask,
+                    mode=mode,
+                    absent_subtask_as_zero_duration=True,
+                ),
+                ub=self.problem.get_max_duration_subtask_mode(
+                    task=task,
+                    i_subtask=i_subtask,
+                    mode=mode,
+                ),
+                name=f"duration_{task}_{i_subtask}_{mode}",
+            )
+            for i_subtask in range(nb_subtasks)
+        )
+        condition_on_subtask_durations = sum(subtask_durations_mode) == dur
+        if task in self.task_is_scheduled:
+            self.add_implication(
+                self.task_is_scheduled[task], condition_on_subtask_durations
+            )
+            for subtask_duration in subtask_durations_mode:
+                self.add_implication(
+                    ~self.task_is_scheduled[task], subtask_duration == 0
+                )
+        else:
+            self.add_bool_constraint(condition_on_subtask_durations)
+
+        if len(modes) == 1:  # single mode
+            for i_subtask in range(nb_subtasks):
+                self.modes_intervals[task, i_subtask, mode] = self.create_interval_var(
+                    start=self.start_or_end_variables[
+                        task, i_subtask, StartOrEnd.START
+                    ],
+                    duration=subtask_durations_mode[i_subtask],
+                    end=self.start_or_end_variables[task, i_subtask, StartOrEnd.END],
+                    presence=self.subtask_is_present[task, i_subtask],
+                    name=f"interval_mode_{task}_{i_subtask}_{mode}",
+                )
+
+        else:  # multi mode
+            for i_subtask in range(nb_subtasks):
+                # create bool var corresponding to presence of subtask in given mode
+                is_present_subtask_mode = self.create_bool_var(
+                    f"is_present_{task}_{i_subtask}_mode_{mode}"
+                )
+                if task in self.task_is_scheduled:
+                    self.add_implication(
+                        ~self.task_is_scheduled[task], ~is_present_subtask_mode
+                    )
+                is_present_mode = self.modes_is_present[task][mode]
+                is_present_subtask = self.subtask_is_present[task, i_subtask]
+                try:
+                    is_present_task = self.task_is_scheduled[task]
+                except KeyError:
+                    is_present_task = True
+                non_trivial_is_present_vars = tuple(
+                    is_present
+                    for is_present in (
+                        is_present_subtask,
+                        is_present_mode,
+                        is_present_task,
+                    )
+                    if not (isinstance(is_present, bool) and is_present)
+                )
+                for is_present in non_trivial_is_present_vars:
+                    self.add_implication(~is_present, ~is_present_subtask_mode)
+                self.add_implication(
+                    non_trivial_is_present_vars, is_present_subtask_mode
+                )
+
+                start = self.start_or_end_variables[task, i_subtask, StartOrEnd.START]
+                end = self.start_or_end_variables[task, i_subtask, StartOrEnd.END]
+
+                self.modes_intervals[task, i_subtask, mode] = self.create_interval_var(
+                    start=start,
+                    duration=subtask_durations_mode[i_subtask],
+                    end=end,
+                    presence=is_present_subtask_mode,
+                    name=f"interval_mode_{task}_{i_subtask}_{mode}",
                 )
 
     def _create_skill_variables(self):
@@ -612,70 +844,86 @@ class GenericSchedulingAutoCpSolver(
             if len(skills_of_task) == 0:
                 # no skill usage to track
                 continue
-            self.skill_variables[task] = {}
             for unary_resource in self.problem.unary_resources_list:
                 if self.is_compatible_task_unary_resource(
                     task=task, unary_resource=unary_resource
                 ):
-                    self.skill_variables[task][unary_resource] = {}
-                    is_allocated = self.get_task_unary_resource_is_present_variable(
-                        task=task, unary_resource=unary_resource
-                    )
-                    skills_of_unary_resource = (
-                        self.problem.get_skills_of_unary_resource(unary_resource)
-                    )
+                    for i_subtask in range(self.nb_subtasks[task]):
+                        self.skill_variables[task, i_subtask, unary_resource] = {}
+                        is_allocated = (
+                            self.get_subtask_unary_resource_is_present_variable(
+                                task=task,
+                                i_subtask=i_subtask,
+                                unary_resource=unary_resource,
+                            )
+                        )
+                        skills_of_unary_resource = (
+                            self.problem.get_skills_of_unary_resource(unary_resource)
+                        )
 
-                    common_skills = skills_of_task.intersection(
-                        skills_of_unary_resource
-                    )
-                    for skill in common_skills:
-                        if len(common_skills) == 1:
-                            self.skill_variables[task][unary_resource][skill] = (
-                                is_allocated
-                            )
-                        else:
-                            skill_var = self.create_bool_var(
-                                name=f"skill_{task}_{skill}_{unary_resource}"
-                            )
-                            self.skill_variables[task][unary_resource][skill] = (
-                                skill_var
-                            )
-                            # no skill used if not allocated
-                            self.add_implication(~is_allocated, skill_var == 0)
-
-                    # constraints on skill variables due to options
-                    if (
-                        len(common_skills) > 1
-                    ):  # next constraints are useless if skill_var == is_allocated
-                        if self.use_only_skill_to_allocate:
-                            if self.problem.only_one_skill_per_task:
-                                # allocation => exactly one skill used
-                                self.add_implication_exactly_one(
-                                    is_allocated,
-                                    self.skill_variables[task][unary_resource].values(),
-                                )
+                        common_skills = skills_of_task.intersection(
+                            skills_of_unary_resource
+                        )
+                        for skill in common_skills:
+                            if len(common_skills) == 1:
+                                self.skill_variables[task, i_subtask, unary_resource][
+                                    skill
+                                ] = is_allocated
                             else:
-                                # allocation => at least one skill used
-                                self.add_implication_at_least_one(
-                                    is_allocated,
-                                    self.skill_variables[task][unary_resource].values(),
+                                skill_var = self.create_bool_var(
+                                    name=f"skill_{task}_{i_subtask}_{skill}_{unary_resource}"
                                 )
-                        elif self.problem.only_one_skill_per_task:
-                            # at most one skill from each resource used for a given task
-                            self.add_at_most_one(
-                                self.skill_variables[task][unary_resource].values()
-                            )
+                                self.skill_variables[task, i_subtask, unary_resource][
+                                    skill
+                                ] = skill_var
+                                # no skill used if not allocated
+                                self.add_implication(~is_allocated, skill_var == 0)
+
+                        # constraints on skill variables due to options
+                        if (
+                            len(common_skills) > 1
+                        ):  # next constraints are useless if skill_var == is_allocated
+                            if self.use_only_skill_to_allocate:
+                                if self.problem.only_one_skill_per_task:
+                                    # allocation => exactly one skill used
+                                    self.add_implication_exactly_one(
+                                        is_allocated,
+                                        self.skill_variables[
+                                            task, i_subtask, unary_resource
+                                        ].values(),
+                                    )
+                                else:
+                                    # allocation => at least one skill used
+                                    self.add_implication_at_least_one(
+                                        is_allocated,
+                                        self.skill_variables[
+                                            task, i_subtask, unary_resource
+                                        ].values(),
+                                    )
+                            elif self.problem.only_one_skill_per_task:
+                                # at most one skill from each resource used for a given task
+                                self.add_at_most_one(
+                                    self.skill_variables[
+                                        task, i_subtask, unary_resource
+                                    ].values()
+                                )
 
     def _create_energy_variables(self):
         if self.no_scheduling:
             # skip energy constraints
             return
 
+        skip_energy_contraints_for_unary_resource = (
+            self.problem.has_preemptible_tasks()
+            and not self.problem.same_allocation_after_preemption
+        )
+
         for task in self.problem.tasks_list:
-            self.energy_variables[task] = {}
             for unary_resource in self.problem.unary_resources_list:
+                if skip_energy_contraints_for_unary_resource:
+                    continue
                 # cannot use quadratic sum => create var with constraint on is_present_mode and is_allocated
-                self.energy_variables[task][unary_resource] = (
+                self.energy_variables[task, unary_resource] = (
                     create_variable_function_of_mode_on_solver(
                         solver=self,
                         name=f"energy_{task}_{unary_resource}",
@@ -694,7 +942,7 @@ class GenericSchedulingAutoCpSolver(
                 )
             for resource in self.problem.cumulative_resources_list:
                 # linear sum
-                self.energy_variables[task][resource] = (
+                self.energy_variables[task, resource] = (
                     create_variable_function_of_mode_on_solver(
                         solver=self,
                         name=f"energy_{task}_{resource}",
@@ -714,41 +962,88 @@ class GenericSchedulingAutoCpSolver(
 
     def _create_allocation_variables(self):
         for task in self.problem.tasks_list:
-            self.allocation_is_present[task] = {}
-            self.allocation_intervals[task] = {}
             optional_task = self.problem.is_optional(task)
             for unary_resource in self.problem.unary_resources_list:
                 if self.is_compatible_task_unary_resource(
                     task=task, unary_resource=unary_resource
                 ):
-                    is_allocated = self.create_bool_var(
-                        name=f"is_allocated_{task}_{unary_resource}"
-                    )
-                    if optional_task:
-                        self.add_implication(
-                            ~self.get_task_is_present_variable(task), is_allocated == 0
+                    for i_subtask in range(self.nb_subtasks[task]):
+                        is_allocated = self.create_bool_var(
+                            name=f"is_allocated_{task}_{i_subtask}_{unary_resource}"
                         )
-                    self.allocation_is_present[task][unary_resource] = is_allocated
-                    if (
-                        not self.avoid_interval_optional_for_unary_resources
-                        and not self.no_scheduling
-                    ):
-                        self._create_allocation_interval_on_the_fly(
-                            task=task, unary_resource=unary_resource
+                        if optional_task:
+                            self.add_implication(
+                                ~self.get_task_is_present_variable(task),
+                                is_allocated == 0,
+                            )
+                        is_present_subtask = self.get_subtask_is_present_variable(
+                            task=task, i_subtask=i_subtask
                         )
+                        if not (
+                            isinstance(is_present_subtask, bool) and is_present_subtask
+                        ):
+                            self.add_implication(~is_present_subtask, is_allocated == 0)
+                        if (
+                            self.problem.same_allocation_after_preemption
+                            and i_subtask > 0
+                        ):
+                            # special case: each subtask have same allocation
+                            allocation_is_present_first_subtask = (
+                                self.allocation_is_present[task, 0, unary_resource]
+                            )
+                            self.add_implication(
+                                ~allocation_is_present_first_subtask, ~is_allocated
+                            )
+                            self.add_implication(
+                                (
+                                    allocation_is_present_first_subtask,
+                                    is_present_subtask,
+                                ),
+                                is_allocated,
+                            )
+
+                        self.allocation_is_present[task, i_subtask, unary_resource] = (
+                            is_allocated
+                        )
+                        if (
+                            not self.avoid_interval_optional_for_unary_resources
+                            and not self.no_scheduling
+                        ):
+                            self._create_allocation_interval_on_the_fly(
+                                task=task,
+                                i_subtask=i_subtask,
+                                unary_resource=unary_resource,
+                            )
 
     def _create_allocation_interval_on_the_fly(
-        self, task: Task, unary_resource: UnaryResource
+        self, task: Task, i_subtask: int, unary_resource: UnaryResource
     ) -> None:
-        self.allocation_intervals[task][unary_resource] = self.create_interval_var(
-            start=self.start_or_end_variables[task, StartOrEnd.START],
-            duration=self.duration_variables[task],
-            end=self.start_or_end_variables[task, StartOrEnd.END],
-            presence=self.get_task_unary_resource_is_present_variable(
-                task=task, unary_resource=unary_resource
-            ),
-            name=f"interval_allocated_{task}_{unary_resource}",
+        try:
+            duration = self.subtask_duration_variables[task, i_subtask]
+        except KeyError as e:
+            if i_subtask == 0 and self.nb_subtasks[task] == 1:
+                # no preemption
+                duration = self.duration_variables[task]
+            else:
+                raise e
+        self.allocation_intervals[task, i_subtask, unary_resource] = (
+            self.create_interval_var(
+                start=self.start_or_end_variables[task, i_subtask, StartOrEnd.START],
+                duration=duration,
+                end=self.start_or_end_variables[task, i_subtask, StartOrEnd.END],
+                presence=self.get_subtask_unary_resource_is_present_variable(
+                    task=task, unary_resource=unary_resource, i_subtask=i_subtask
+                ),
+                name=f"interval_allocated_{task}_{i_subtask}_{unary_resource}",
+            )
         )
+
+    def _get_subtask_duration_variable(self, task: Task, i_subtask: int) -> LinearExpr:
+        try:
+            return self.subtask_duration_variables[task, i_subtask]
+        except KeyError:
+            if i_subtask == 0 and self.nb_subtasks[i_subtask] == 1:
+                return self.get_duration_variable(task=task)
 
     def _create_all_used_variables(self):
         if not self.all_used_variables_created:
@@ -1118,6 +1413,7 @@ class GenericSchedulingAutoCpSolver(
         self, task: Task, task_interval_will_exist: Optional[bool] = None
     ) -> None:
         if self.problem.is_task_calendar_preempted(task):
+            # calendar preempted task
             # TODO : should be done elsewhere (calendar preempt?)
             possible_durs = set(self.problem.get_possible_durations_for_task(task))
             if self.problem.is_optional(task):
@@ -1126,29 +1422,58 @@ class GenericSchedulingAutoCpSolver(
                 possible_values=list(possible_durs), name=f"duration_{task}"
             )
             # The constraint on duration will be done via another constraint
-        else:
-            mode2duration = {
-                mode: self.problem.get_task_mode_duration(task=task, mode=mode)
-                for mode in self.problem.get_task_modes(task)
-            }
-            # if
-            # - end-start = proper duration(mode) (ie not self.avoid_interval_optional_for_cumulative_resources)
-            # - and duration_var=end-start (ie task interval to created)
-            # we do not need to link duration_var values to mode
-            if task_interval_will_exist is None:
-                task_interval_will_exist = self.needs_task_intervals
-            no_constraint = (
-                task_interval_will_exist
-                and not self.avoid_interval_optional_for_cumulative_resources
-            )
-            self.duration_variables[task] = create_variable_function_of_mode_on_solver(
-                solver=self,
+        elif self.problem.is_preemptible(task):
+            # preemptible task
+            dur = self.create_int_var(
+                lb=0
+                if self.problem.is_optional(task)
+                else self.problem.get_min_duration(task),
+                ub=self.problem.get_max_duration(task),
                 name=f"duration_{task}",
+            )
+            dur_relation = dur == self.get_task_start_or_end_variable(
+                task, start_or_end=StartOrEnd.END
+            ) - self.get_task_start_or_end_variable(task, start_or_end=StartOrEnd.START)
+            if task in self.task_is_scheduled:
+                self.add_implication(~self.task_is_scheduled[task], dur == 0)
+                self.add_implication(self.task_is_scheduled[task], dur_relation)
+            else:
+                self.add_bool_constraint(dur_relation)
+            self.duration_variables[task] = dur
+        else:
+            # standard task
+            self.duration_variables[task] = self.get_active_duration_variable(
+                task, task_interval_will_exist=task_interval_will_exist
+            )
+
+    def _create_active_duration_variable_on_the_fly(
+        self, task: Task, task_interval_will_exist: Optional[bool] = None
+    ) -> None:
+        mode2duration = {
+            mode: self.problem.get_task_mode_duration(task=task, mode=mode)
+            for mode in self.problem.get_task_modes(task)
+        }
+        # if
+        # - end-start = proper duration(mode) (ie not self.avoid_interval_optional_for_cumulative_resources)
+        # - and duration_var=end-start (ie task interval to created)
+        # we do not need to link duration_var values to mode
+        if task_interval_will_exist is None:
+            task_interval_will_exist = self.needs_task_intervals
+        no_constraint = (
+            task_interval_will_exist
+            and not self.avoid_interval_optional_for_cumulative_resources
+            and not self.problem.is_task_calendar_preempted(task)
+        )
+        self.active_duration_variables[task] = (
+            create_variable_function_of_mode_on_solver(
+                solver=self,
+                name=f"active_duration_{task}",
                 mode2value=mode2duration,
                 task=task,
                 modeling=ModeToValueModeling.ENFORCE_IF,
                 no_constraint=no_constraint,
             )
+        )
 
     def get_duration_variable(
         self, task: Task, task_interval_will_exist: Optional[bool] = None
@@ -1170,65 +1495,139 @@ class GenericSchedulingAutoCpSolver(
                 "No duration variable exists."
             )
         if task not in self.duration_variables:
-            if not self.problem.is_task_in_nooverlap_constraint(task):
-                logger.warning(
-                    f"Creating duration variable for task {task},"
-                    f" even though property `self.needs_duration_intervals` is False, "
-                    f"and task {task} is not in `self.problem.get_no_overlap()` "
-                    f"and has no forbidden intervals. "
-                    "Consider overriding/modifying `self.needs_duration_intervals` property."
-                )
             self._create_duration_variable_on_the_fly(
                 task=task, task_interval_will_exist=task_interval_will_exist
             )
         return self.duration_variables[task]
 
-    def get_task_interval(self, task: Task) -> IntervalVar:
+    def get_active_duration_variable(
+        self, task: Task, task_interval_will_exist: Optional[bool] = None
+    ) -> LinearExpr:
+        """Get task active duration variable.
+
+        It takes into account only times when the task is active.
+        For preemptible tasks, it amounts to the sum of all subtask durations.
+        Else, it is the same as the total duration variable returned by `get_duration_variable()`.
+
+        Args:
+            task:
+            task_interval_will_exist: if you know that the task interval will also be created,
+              set this to True to avoid redundant constraints.
+              Ignored if the duration variable has already been created.
+
+        Returns:
+
+        """
+        if self.no_scheduling:
+            raise RuntimeError(
+                "You choose to skip scheduling via `no_scheduling` variable. "
+                "No duration variable exists."
+            )
+        if task not in self.active_duration_variables:
+            self._create_active_duration_variable_on_the_fly(
+                task=task, task_interval_will_exist=task_interval_will_exist
+            )
+        return self.active_duration_variables[task]
+
+    def get_subtask_interval(self, task: Task, i_subtask: int) -> IntervalVar:
         """Get interval variable for given task."""
         if self.no_scheduling:
             raise RuntimeError(
                 "You choose to skip scheduling via `no_scheduling` variable. "
                 "No task interval variable exists."
             )
-        if task not in self.task_interval_variables:
-            if not self.problem.is_task_in_nooverlap_constraint(task):
-                logger.warning(
-                    f"Creating interval for task {task},"
-                    f" even though property `self.needs_task_intervals` is False, "
-                    f"and task {task} is not in `self.problem.get_no_overlap()` "
-                    f"and has no forbidden intervals. "
-                    "Consider overriding/modifying `self.needs_task_intervals` property."
-                )
+        if (task, i_subtask) not in self.subtask_interval_variables:
             self._create_on_the_fly_task_interval(task=task)
-        return self.task_interval_variables[task]
+        return self.subtask_interval_variables[task, i_subtask]
 
     def _create_on_the_fly_task_interval(self, task: Task) -> None:
-        name = f"interval_{task}"
-        start = self.start_or_end_variables[task, StartOrEnd.START]
-        size = self.get_duration_variable(task=task, task_interval_will_exist=True)
-        end = self.start_or_end_variables[task, StartOrEnd.END]
+        if self.problem.is_preemptible(task):
+            # handle separately preemptible tasks
+            return self._create_on_the_fly_subtask_intervals(task)
+        # no preemption: i_subtask = 0
+        i_subtask = 0
+        name = f"interval_{task}_{i_subtask}"
+        start = self.start_or_end_variables[task, i_subtask, StartOrEnd.START]
+        duration = self.get_duration_variable(task=task, task_interval_will_exist=True)
+        end = self.start_or_end_variables[task, i_subtask, StartOrEnd.END]
+        self.subtask_duration_variables[task, i_subtask] = duration
         if task in self.task_is_scheduled:
-            self.task_interval_variables[task] = self.create_interval_var(
+            self.subtask_interval_variables[task, i_subtask] = self.create_interval_var(
                 start=start,
-                duration=size,
+                duration=duration,
                 presence=self.task_is_scheduled[task],
                 end=end,
                 name=name,
             )
         else:
-            self.task_interval_variables[task] = self.create_interval_var(
+            self.subtask_interval_variables[task, i_subtask] = self.create_interval_var(
                 start=start,
-                duration=size,
+                duration=duration,
                 end=end,
                 name=name,
+            )
+
+    def _create_on_the_fly_subtask_intervals(self, task: Task) -> None:
+        if self.problem.is_task_calendar_preempted(task):
+            raise NotImplementedError(
+                "Cannot model task both as calendar preempted and fully preemptible."
+            )
+        dur = self.get_active_duration_variable(
+            task=task, task_interval_will_exist=True
+        )
+        nb_subtasks = self.nb_subtasks[task]
+        # duration of subtask variables
+        subtask_durations = tuple(
+            self.create_int_var(
+                lb=0
+                if task
+                in self.task_is_scheduled  # optional task =>  all durations = 0 if task absent
+                else self.problem.get_min_duration_subtask(
+                    task=task, i_subtask=i_subtask, absent_subtask_as_zero_duration=True
+                ),
+                ub=self.problem.get_max_duration_subtask(
+                    task=task,
+                    i_subtask=i_subtask,
+                ),
+                name=f"duration_{task}_{i_subtask}",
+            )
+            for i_subtask in range(nb_subtasks)
+        )
+        condition_on_subtask_durations = sum(subtask_durations) == dur
+        if task in self.task_is_scheduled:
+            self.add_implication(
+                self.task_is_scheduled[task], condition_on_subtask_durations
+            )
+            for subtask_duration in subtask_durations:
+                self.add_implication(
+                    ~self.task_is_scheduled[task], subtask_duration == 0
+                )
+        else:
+            self.add_bool_constraint(condition_on_subtask_durations)
+        # subtask intervals definition
+        for i_subtask in range(nb_subtasks):
+            duration = subtask_durations[i_subtask]
+            is_present_subtask = self.subtask_is_present[task, i_subtask]
+            if not (isinstance(is_present_subtask, bool) and is_present_subtask):
+                self.add_implication(~is_present_subtask, duration == 0)
+            self.subtask_duration_variables[task, i_subtask] = duration
+            self.subtask_interval_variables[task, i_subtask] = self.create_interval_var(
+                start=self.start_or_end_variables[task, i_subtask, StartOrEnd.START],
+                duration=duration,
+                end=self.start_or_end_variables[task, i_subtask, StartOrEnd.END],
+                presence=is_present_subtask,
+                name=f"interval_{task}_{i_subtask}",
             )
 
     def get_task_is_present_variable(self, task: Task) -> LinearExpr:
         """Return a boolean variable telling whether a given task is scheduled."""
         return self.task_is_scheduled.get(task, 1)
 
-    def get_task_unary_resource_interval(
-        self, task: Task, unary_resource: UnaryResource
+    def get_subtask_is_present_variable(self, task: Task, i_subtask: int) -> LinearExpr:
+        return self.subtask_is_present[task, i_subtask]
+
+    def get_subtask_unary_resource_interval(
+        self, task: Task, unary_resource: UnaryResource, i_subtask: int
     ) -> IntervalVar:
         if self.no_scheduling:
             raise RuntimeError(
@@ -1236,35 +1635,46 @@ class GenericSchedulingAutoCpSolver(
                 "No unary resource interval exists."
             )
         try:
-            return self.allocation_intervals[task][unary_resource]
+            return self.allocation_intervals[task, i_subtask, unary_resource]
         except KeyError as e:
             if self.avoid_interval_optional_for_unary_resources:
                 logger.warning(
-                    f"Creating optional allocation interval for task {task} and unary_resource {unary_resource},"
+                    f"Creating optional allocation interval for task {task}, subtask {i_subtask}, "
+                    f"and unary_resource {unary_resource},"
                     " even though `self.avoid_interval_optional_for_unary_resources` is True."
                 )
                 self._create_allocation_interval_on_the_fly(
-                    task=task, unary_resource=unary_resource
+                    task=task, unary_resource=unary_resource, i_subtask=i_subtask
                 )
-                return self.allocation_intervals[task][unary_resource]
+                return self.allocation_intervals[task, i_subtask, unary_resource]
             else:
                 raise e
 
-    def get_task_unary_resource_is_present_variable(
-        self, task: Task, unary_resource: UnaryResource
+    def get_subtask_unary_resource_is_present_variable(
+        self, task: Task, unary_resource: UnaryResource, i_subtask: int
     ) -> LinearExpr:
-        """Return a 0-1 variable/expression telling if the unary_resource is used for the task.
+        """Return a 0-1 variable/expression telling if the unary_resource is used for the subtask.
 
-        The value will be 0 if the (optional) task is absent.
+        The value will be 0 if the subtask is absent.
 
         NB: sometimes the given resource is never to be used by a task and the variable has not been created.
         The convention is to return 0 in that case.
 
         """
         try:
-            return self.allocation_is_present[task][unary_resource]
+            return self.allocation_is_present[task, i_subtask, unary_resource]
         except KeyError:
             return 0
+
+    def get_subtask_start_or_end_variable(
+        self, task: Task, start_or_end: StartOrEnd, i_subtask: int
+    ) -> LinearExpr:
+        if self.no_scheduling:
+            raise RuntimeError(
+                "You choose to skip scheduling via `no_scheduling` variable. "
+                "No start or end variable exists."
+            )
+        return self.start_or_end_variables[task, i_subtask, start_or_end]
 
     def get_task_start_or_end_variable(
         self, task: Task, start_or_end: StartOrEnd
@@ -1274,20 +1684,26 @@ class GenericSchedulingAutoCpSolver(
                 "You choose to skip scheduling via `no_scheduling` variable. "
                 "No start or end variable exists."
             )
-        return self.start_or_end_variables[task, start_or_end]
+        if start_or_end == StartOrEnd.START:
+            i_subtask = 0
+        else:
+            i_subtask = self.i_last_subtask[task]
+        return self.start_or_end_variables[task, i_subtask, start_or_end]
 
     def get_task_mode_is_present_variable(self, task: Task, mode: int) -> LinearExpr:
         return self.modes_is_present[task][mode]
 
-    def get_task_mode_interval(self, task: Task, mode: int) -> IntervalVar:
-        """Get the interval variable corresponding to given task and mode."""
+    def get_subtask_mode_interval(
+        self, task: Task, mode: int, i_subtask: int
+    ) -> IntervalVar:
+        """Get the interval variable corresponding to given subtask and mode."""
         if self.no_scheduling:
             raise RuntimeError(
                 "You choose to skip scheduling via `no_scheduling` variable. "
                 "No mode interval exists."
             )
         try:
-            return self.modes_intervals[task][mode]
+            return self.modes_intervals[task, i_subtask, mode]
         except KeyError as e:
             if self.avoid_interval_optional_for_cumulative_resources:
                 logger.warning(
@@ -1295,17 +1711,33 @@ class GenericSchedulingAutoCpSolver(
                     " even though `self.avoid_interval_optional_for_cumulative_resources` is True."
                 )
                 self._create_mode_interval_on_the_fly(task=task, mode=mode)
-                return self.modes_intervals[task][mode]
+                return self.modes_intervals[task, i_subtask, mode]
             else:
                 raise e
 
     def get_skill_variable(
-        self, task: Task, unary_resource: UnaryResource, skill: Skill
+        self, task: Task, unary_resource: UnaryResource, skill: Skill, i_subtask: int
     ) -> LinearExpr:
         try:
-            return self.skill_variables[task][unary_resource][skill]
+            return self.skill_variables[task, i_subtask, unary_resource][skill]
         except KeyError:
             return 0
+
+    def get_nb_preemptions_expr(self, task: Task) -> int:
+        """Get expression corresponding to number of preemptions for given task."""
+        return self.sum(
+            self.get_subtask_is_present_variable(task=task, i_subtask=i_subtask)
+            for i_subtask in range(1, self.nb_subtasks[task])  # omit first subtask
+        )
+
+    def get_nb_total_preemptions_expr(self) -> LinearExpr:
+        """Get expression corresponding to the number total of preemptions."""
+        # could take `sum(self.get_nb_preemptions_expr(task)` but avoid double sum here.
+        return self.sum(
+            self.get_subtask_is_present_variable(task=task, i_subtask=i_subtask)
+            for task in self.problem.tasks_list
+            for i_subtask in range(1, self.nb_subtasks[task])  # omit first subtask
+        )
 
     def retrieve_tasks_variables(
         self, solution_value_fn: Callable[[CpVar], int | bool]
@@ -1332,29 +1764,30 @@ class GenericSchedulingAutoCpSolver(
                 logger.info(
                     f"Objective {obj}: {solution_value_fn(self.dict_objective_expr[obj])}"
                 )
+
+        def get_skill_used(
+            task: Task, i_subtask: int, unary_resource: UnaryResource
+        ) -> set[Skill]:
+            try:
+                skill_variables = self.skill_variables[task, i_subtask, unary_resource]
+            except KeyError:
+                return set()
+            else:
+                return {
+                    skill
+                    for skill, skill_var in skill_variables.items()
+                    if solution_value_fn(skill_var)
+                }
+
         task_variables = {}
         for task in self.problem.tasks_list:
             is_present = self.get_task_is_present_variable(task)
             if not isinstance(is_present, int) and not solution_value_fn(is_present):
                 task_variables[task] = TaskVariable(
-                    start=AbsentValue.ABSENT,
-                    end=AbsentValue.ABSENT,
+                    subtasks=[],
                     mode=AbsentValue.ABSENT,
-                    allocated={},
-                    is_present=False,
                 )
             else:
-                if self.no_scheduling:
-                    # no scheduling: as if all tasks happen simultaneously at [0, 1)
-                    start = 0
-                    end = 1
-                else:
-                    start = solution_value_fn(
-                        self.get_task_start_or_end_variable(task, StartOrEnd.START)
-                    )
-                    end = solution_value_fn(
-                        self.get_task_start_or_end_variable(task, StartOrEnd.END)
-                    )
                 modes = self.problem.get_task_modes(task)
                 mode = AbsentValue.ABSENT
                 if len(modes) == 1:
@@ -1365,46 +1798,68 @@ class GenericSchedulingAutoCpSolver(
                             self.get_task_mode_is_present_variable(task=task, mode=mode)
                         ):
                             break
-
-                def get_skill_used(
-                    task: Task, unary_resource: UnaryResource
-                ) -> set[Skill]:
-                    try:
-                        skill_variables = self.skill_variables[task][unary_resource]
-                    except KeyError:
-                        return set()
+                subtasks = []
+                for i_subtask in range(self.nb_subtasks[task]):
+                    if self.no_scheduling:
+                        # no scheduling: as if all tasks happen simultaneously at [0, 1)
+                        start = 0
+                        end = 1
                     else:
-                        return {
-                            skill
-                            for skill, skill_var in skill_variables.items()
-                            if solution_value_fn(skill_var)
-                        }
-
-                allocated = {
-                    unary_resource: get_skill_used(
-                        task=task, unary_resource=unary_resource
-                    )
-                    for unary_resource in self.problem.unary_resources_list
-                    if (
-                        not (
-                            is_a_trivial_zero(
-                                (
-                                    is_allocated_var
-                                    := self.get_task_unary_resource_is_present_variable(
-                                        task=task, unary_resource=unary_resource
+                        is_present_subtask_var = self.get_subtask_is_present_variable(
+                            task=task, i_subtask=i_subtask
+                        )
+                        if not isinstance(
+                            is_present_subtask_var, bool
+                        ) and not solution_value_fn(is_present_subtask_var):
+                            # subtask absent
+                            continue
+                        start = solution_value_fn(
+                            self.get_subtask_start_or_end_variable(
+                                task=task,
+                                i_subtask=i_subtask,
+                                start_or_end=StartOrEnd.START,
+                            )
+                        )
+                        end = solution_value_fn(
+                            self.get_subtask_start_or_end_variable(
+                                task=task,
+                                i_subtask=i_subtask,
+                                start_or_end=StartOrEnd.END,
+                            )
+                        )
+                    allocated = {
+                        unary_resource: get_skill_used(
+                            task=task,
+                            i_subtask=i_subtask,
+                            unary_resource=unary_resource,
+                        )
+                        for unary_resource in self.problem.unary_resources_list
+                        if (
+                            not (
+                                is_a_trivial_zero(
+                                    (
+                                        is_allocated_var
+                                        := self.get_subtask_unary_resource_is_present_variable(
+                                            task=task,
+                                            unary_resource=unary_resource,
+                                            i_subtask=i_subtask,
+                                        )
                                     )
                                 )
                             )
+                            and solution_value_fn(is_allocated_var)
                         )
-                        and solution_value_fn(is_allocated_var)
+                    }
+                    subtasks.append(
+                        SubTaskVariable(
+                            start=start,
+                            end=end,
+                            allocated=allocated,
+                        )
                     )
-                }
                 task_variables[task] = TaskVariable(
-                    start=start,
-                    end=end,
+                    subtasks=subtasks,
                     mode=mode,
-                    allocated=allocated,
-                    is_present=True,
                 )
         metadata = {}
         # Stores other decision
@@ -1436,12 +1891,10 @@ class GenericSchedulingAutoCpSolver(
         ]
         hints = {}
         for task in self.problem.tasks_list:
-            hints[self.get_task_start_or_end_variable(task, StartOrEnd.START)] = (
-                solution.get_start_time(task)
-            )
-            hints[self.get_task_start_or_end_variable(task, StartOrEnd.END)] = (
-                solution.get_end_time(task)
-            )
+            if self.problem.is_optional(task):
+                hints[self.get_task_is_present_variable(task)] = solution.is_present(
+                    task
+                )
             modes = self.problem.get_task_modes(task)
             if len(modes) > 1:
                 hinted_mode = solution.get_mode(task)
@@ -1449,20 +1902,103 @@ class GenericSchedulingAutoCpSolver(
                     hints[
                         self.get_task_mode_is_present_variable(task=task, mode=mode)
                     ] = mode == hinted_mode
-                if self.needs_duration_variables and not isinstance(
-                    hinted_mode, AbsentValue
-                ):
-                    hints[self.get_duration_variable(task)] = (
-                        self.problem.get_task_mode_duration(task=task, mode=hinted_mode)
-                    )
-            for unary_resource in self.problem.unary_resources_list:
-                is_allocated_var = self.get_task_unary_resource_is_present_variable(
-                    task=task, unary_resource=unary_resource
+
+            for i_subtask, (start, end) in enumerate(
+                solution.get_subtasks_intervals(task)
+            ):
+                is_present_subtask_var = self.get_subtask_is_present_variable(
+                    task=task, i_subtask=i_subtask
                 )
-                if not isinstance(is_allocated_var, int):
-                    hints[is_allocated_var] = solution.is_allocated(
-                        task=task, unary_resource=unary_resource
+                if not isinstance(is_present_subtask_var, bool):
+                    hints[is_present_subtask_var] = True
+                if not self.no_scheduling:
+                    hints[
+                        self.get_subtask_start_or_end_variable(
+                            task=task,
+                            i_subtask=i_subtask,
+                            start_or_end=StartOrEnd.START,
+                        )
+                    ] = start
+                    hints[
+                        self.get_subtask_start_or_end_variable(
+                            task=task, i_subtask=i_subtask, start_or_end=StartOrEnd.END
+                        )
+                    ] = end
+                for unary_resource in self.problem.unary_resources_list:
+                    is_allocated_var = (
+                        self.get_subtask_unary_resource_is_present_variable(
+                            task=task,
+                            unary_resource=unary_resource,
+                            i_subtask=i_subtask,
+                        )
                     )
+                    if not isinstance(is_allocated_var, int):
+                        hints[is_allocated_var] = solution.is_allocated_to_subtask(
+                            task=task,
+                            unary_resource=unary_resource,
+                            i_subtask=i_subtask,
+                        )
+                    for skill in self.problem.skills_list:
+                        skill_var = self.get_skill_variable(
+                            task=task,
+                            unary_resource=unary_resource,
+                            i_subtask=i_subtask,
+                            skill=skill,
+                        )
+                        if not isinstance(skill_var, int):
+                            hints[skill_var] = solution.is_skill_used(
+                                task=task,
+                                unary_resource=unary_resource,
+                                i_subtask=i_subtask,
+                                skill=skill,
+                            )
+            # absent subtasks
+            for i_subtask in range(
+                solution.get_nb_subtasks(task), self.nb_subtasks[task]
+            ):
+                if i_subtask == 0:
+                    # first subtask absent => start = end == 0
+                    start = end = 0
+                else:
+                    # other subtask absent => start=end = last subtask present's end
+                    start = end = solution.get_end_time(task)
+                is_present_subtask_var = self.get_subtask_is_present_variable(
+                    task=task, i_subtask=i_subtask
+                )
+                if not isinstance(is_present_subtask_var, bool):
+                    hints[is_present_subtask_var] = False
+                if not self.no_scheduling:
+                    hints[
+                        self.get_subtask_start_or_end_variable(
+                            task=task,
+                            i_subtask=i_subtask,
+                            start_or_end=StartOrEnd.START,
+                        )
+                    ] = start
+                    hints[
+                        self.get_subtask_start_or_end_variable(
+                            task=task, i_subtask=i_subtask, start_or_end=StartOrEnd.END
+                        )
+                    ] = end
+                for unary_resource in self.problem.unary_resources_list:
+                    is_allocated_var = (
+                        self.get_subtask_unary_resource_is_present_variable(
+                            task=task,
+                            unary_resource=unary_resource,
+                            i_subtask=i_subtask,
+                        )
+                    )
+                    if not isinstance(is_allocated_var, int):
+                        hints[is_allocated_var] = False
+                    for skill in self.problem.skills_list:
+                        skill_var = self.get_skill_variable(
+                            task=task,
+                            unary_resource=unary_resource,
+                            i_subtask=i_subtask,
+                            skill=skill,
+                        )
+                        if not isinstance(skill_var, int):
+                            hints[skill_var] = False
         self.hint_solution(hints)
 
     @abstractmethod
@@ -1582,7 +2118,7 @@ class GenericSchedulingAutoCpSolver(
         for local_start_task, local_end_task, common in branches:
             for resource in self.problem.cumulative_resources_list:
                 self.add_bool_constraint(
-                    self.sum(self.energy_variables[task][resource] for task in common)
+                    self.sum(self.energy_variables[task, resource] for task in common)
                     <= self.problem.get_resource_max_capacity(resource=resource)
                     * (
                         self.get_task_start_or_end_variable(
@@ -1593,9 +2129,20 @@ class GenericSchedulingAutoCpSolver(
                         )
                     )
                 )
+            if (
+                self.problem.has_preemptible_tasks()
+                and not self.problem.same_allocation_after_preemption
+            ):
+                # skip unary resources from energy constraints for now if tasks are preemptible and
+                # subtask can be allocated different unary resources
+                logger.warning(
+                    "Energy constraints are ignored for unary resources"
+                    "as we have preemptible tasks that allow different allocations for each subtask"
+                )
+                return
             for resource in self.problem.unary_resources_list:
                 self.add_bool_constraint(
-                    self.sum(self.energy_variables[task][resource] for task in common)
+                    self.sum(self.energy_variables[task, resource] for task in common)
                     <= (
                         self.get_task_start_or_end_variable(
                             task=local_end_task, start_or_end=StartOrEnd.START
@@ -1658,7 +2205,7 @@ class SinglemodeGenericSchedulingAutoCpSolver(
         NonRenewableResource,
         ExclusionResource,
     ],
-    SinglemodeSchedulingCpSolver[Task],
+    SinglemodePreemptiveCpSolver[Task],
     Generic[
         Task,
         UnaryResource,
@@ -1676,7 +2223,7 @@ class SinglemodeGenericSchedulingAutoCpSolver(
 
     problem: SinglemodeProblem[Task]
 
-    def get_task_interval(self, task: Task) -> IntervalVar:
+    def get_subtask_interval(self, task: Task, i_subtask: int) -> IntervalVar:
         """Task interval with fixed duration, single mode."""
         if self.no_scheduling:
             raise RuntimeError(
@@ -1684,8 +2231,8 @@ class SinglemodeGenericSchedulingAutoCpSolver(
                 "No task interval variable exists."
             )
         if self.needs_task_intervals:
-            return super().get_task_interval(task=task)
+            return super().get_subtask_interval(task=task, i_subtask=i_subtask)
         else:
-            return self.get_task_mode_interval(
-                task=task, mode=self.problem.default_mode
+            return self.get_subtask_mode_interval(
+                task=task, i_subtask=i_subtask, mode=self.problem.default_mode
             )

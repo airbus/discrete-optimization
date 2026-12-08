@@ -63,10 +63,12 @@ class AllocationCostMultimodeModelerCp(ObjectiveModelerCp):
     objective_computer: AllocationCostComputerMultimode
 
     def get_objective_expr(self) -> LinearExpr:
+        self.solver.unary_resource_cost_variables: dict[
+            tuple[Task, UnaryResource], LinearExpr
+        ] = {}
         for task in self.objective_computer.get_tasks_having_cost():
-            self.solver.unary_resource_cost_variables[task] = {}
             for unary_resource in self.solver.problem.unary_resources_list:
-                self.solver.unary_resource_cost_variables[task][unary_resource] = (
+                self.solver.unary_resource_cost_variables[task, unary_resource] = (
                     create_variable_function_of_mode_on_solver(
                         solver=self.solver,
                         name=f"unary_resource_cost_{task}_{unary_resource}",
@@ -84,8 +86,4 @@ class AllocationCostMultimodeModelerCp(ObjectiveModelerCp):
                         no_constraint=False,
                     )
                 )
-        return self.solver.sum(
-            self.solver.unary_resource_cost_variables[task][unary_resource]
-            for task in self.solver.unary_resource_cost_variables
-            for unary_resource in self.solver.unary_resource_cost_variables[task]
-        )
+        return self.solver.sum(self.solver.unary_resource_cost_variables.values())

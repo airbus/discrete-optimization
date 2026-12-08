@@ -16,8 +16,8 @@ from discrete_optimization.generic_tasks_tools.skill import (
     Skill,
     SkillProblem,
 )
-from discrete_optimization.generic_tasks_tools.solvers.cp.base.allocation import (
-    AllocationCpSolver,
+from discrete_optimization.generic_tasks_tools.solvers.cp.base.allocation_preemptive import (
+    AllocationPreemptiveCpSolver,
 )
 from discrete_optimization.generic_tasks_tools.solvers.cp.base.cumulative_resource import (
     CumulativeResourceSchedulingCpSolver,
@@ -29,7 +29,7 @@ from discrete_optimization.generic_tasks_tools.solvers.cp.utils import is_a_triv
 
 
 class SkillSchedulingCpSolver(
-    AllocationCpSolver[Task, UnaryResource],
+    AllocationPreemptiveCpSolver[Task, UnaryResource],
     CumulativeResourceSchedulingCpSolver[
         Task, CumulativeResource, OtherCalendarResource
     ],
@@ -54,11 +54,11 @@ class SkillSchedulingCpSolver(
 
     @abstractmethod
     def get_skill_variable(
-        self, task: Task, unary_resource: UnaryResource, skill: Skill
+        self, task: Task, unary_resource: UnaryResource, skill: Skill, i_subtask: int
     ) -> LinearExpr:
-        """Get skill boolean variable telling if given skill is used by given unary resource for given task.
+        """Get skill boolean variable telling if given skill is used by given unary resource for given task, subtask.
 
-        This variable should be 0 whenever an optional task is absent.
+        This variable should be 0 whenever an optional task is absent (or the subtask is absent in preemptive cases).
 
         """
         ...
@@ -67,86 +67,147 @@ class SkillSchedulingCpSolver(
         """Create constraints on skills using variable on skill contribution of each unary resource."""
         for task in self.problem.tasks_list:
             for skill in self.problem.get_skills_of_task(task):
-                skill_value_put_on_task = self.sum(
-                    skill_value * skill_used_var
-                    for unary_resource in self.problem.get_unary_resource_with_skill(
-                        skill
-                    )
-                    if (
-                        (
-                            skill_value := self.problem.get_unary_resource_skill_value(
-                                unary_resource=unary_resource, skill=skill
-                            )
+                for i_subtask in range(self.problem.get_nb_max_subtasks(task)):
+                    skill_value_put_on_subtask = self.sum(
+                        skill_value * skill_used_var
+                        for unary_resource in self.problem.get_unary_resource_with_skill(
+                            skill
                         )
-                        > 0
-                        and not is_a_trivial_zero(
+                        if (
                             (
-                                skill_used_var := self.get_skill_variable(
-                                    task=task,
-                                    unary_resource=unary_resource,
-                                    skill=skill,
+                                skill_value
+                                := self.problem.get_unary_resource_skill_value(
+                                    unary_resource=unary_resource, skill=skill
+                                )
+                            )
+                            > 0
+                            and not is_a_trivial_zero(
+                                (
+                                    skill_used_var := self.get_skill_variable(
+                                        task=task,
+                                        unary_resource=unary_resource,
+                                        skill=skill,
+                                        i_subtask=i_subtask,
+                                    )
                                 )
                             )
                         )
                     )
-                )
-                skill_value_needed_by_task = (
-                    self.get_cumulative_resource_demand_variable(
-                        task=task, resource=skill
+                    skill_value_needed_by_task = (
+                        self.get_cumulative_resource_demand_variable(
+                            task=task, resource=skill
+                        )
                     )
-                )
-                if self.use_exact_skill:
-                    if self.use_slack_for_skill:
-                        self.add_bool_constraint(
-                            skill_value_put_on_task >= skill_value_needed_by_task
-                        )
-                        self.add_bool_constraint(
-                            skill_value_put_on_task
-                            <= skill_value_needed_by_task + self.max_slack_for_skill
-                        )
+                    # constraint enforces only if subtask is present
+                    is_present_subtask = self.get_subtask_is_present_variable(
+                        task=task, i_subtask=i_subtask
+                    )
+                    if (
+                        isinstance(is_present_subtask, (int, bool))
+                        and is_present_subtask
+                    ):
+                        # subtask always present
+                        if self.use_exact_skill:
+                            if self.use_slack_for_skill:
+                                self.add_bool_constraint(
+                                    skill_value_put_on_subtask
+                                    >= skill_value_needed_by_task
+                                )
+                                self.add_bool_constraint(
+                                    skill_value_put_on_subtask
+                                    <= skill_value_needed_by_task
+                                    + self.max_slack_for_skill
+                                )
+                            else:
+                                self.add_bool_constraint(
+                                    skill_value_put_on_subtask
+                                    == skill_value_needed_by_task
+                                )
+                        else:
+                            self.add_bool_constraint(
+                                skill_value_put_on_subtask >= skill_value_needed_by_task
+                            )
                     else:
-                        self.add_bool_constraint(
-                            skill_value_put_on_task == skill_value_needed_by_task
-                        )
-                else:
-                    self.add_bool_constraint(
-                        skill_value_put_on_task >= skill_value_needed_by_task
-                    )
+                        # subtask optional
+                        if self.use_exact_skill:
+                            if self.use_slack_for_skill:
+                                self.add_implication(
+                                    is_present_subtask,
+                                    skill_value_put_on_subtask
+                                    >= skill_value_needed_by_task,
+                                )
+                                self.add_implication(
+                                    is_present_subtask,
+                                    skill_value_put_on_subtask
+                                    <= skill_value_needed_by_task
+                                    + self.max_slack_for_skill,
+                                )
+                            else:
+                                self.add_implication(
+                                    is_present_subtask,
+                                    skill_value_put_on_subtask
+                                    == skill_value_needed_by_task,
+                                )
+                        else:
+                            self.add_implication(
+                                is_present_subtask,
+                                skill_value_put_on_subtask
+                                >= skill_value_needed_by_task,
+                            )
 
     def create_coarse_skill_constraints(self):
         """Create constraints on skills using only task allocation of each unary resource."""
         for task in self.problem.tasks_list:
             for skill in self.problem.get_skills_of_task(task):
-                skill_value_put_on_task = self.sum(
-                    skill_value * is_present_var
-                    for unary_resource in self.problem.get_unary_resource_with_skill(
-                        skill
-                    )
-                    if (
-                        (
-                            skill_value := self.problem.get_unary_resource_skill_value(
-                                unary_resource=unary_resource, skill=skill
-                            )
+                for i_subtask in range(self.problem.get_nb_max_subtasks(task)):
+                    skill_value_put_on_subtask = self.sum(
+                        skill_value * is_present_var
+                        for unary_resource in self.problem.get_unary_resource_with_skill(
+                            skill
                         )
-                        > 0
-                        and not is_a_trivial_zero(
+                        if (
                             (
-                                is_present_var
-                                := self.get_task_unary_resource_is_present_variable(
-                                    task=task, unary_resource=unary_resource
+                                skill_value
+                                := self.problem.get_unary_resource_skill_value(
+                                    unary_resource=unary_resource, skill=skill
+                                )
+                            )
+                            > 0
+                            and not is_a_trivial_zero(
+                                (
+                                    is_present_var
+                                    := self.get_subtask_unary_resource_is_present_variable(
+                                        task=task,
+                                        unary_resource=unary_resource,
+                                        i_subtask=i_subtask,
+                                    )
                                 )
                             )
                         )
                     )
-                )
-                skill_value_needed_by_task = (
-                    self.get_cumulative_resource_demand_variable(
-                        task=task, resource=skill
+                    skill_value_needed_by_task = (
+                        self.get_cumulative_resource_demand_variable(
+                            task=task, resource=skill
+                        )
                     )
-                )
-                self.add_bool_constraint(
-                    skill_value_put_on_task >= skill_value_needed_by_task
-                )
+                    # constraint enforces only if subtask is present
+                    is_present_subtask = self.get_subtask_is_present_variable(
+                        task=task, i_subtask=i_subtask
+                    )
+                    if (
+                        isinstance(is_present_subtask, (int, bool))
+                        and is_present_subtask
+                    ):
+                        # subtask always present
+                        self.add_bool_constraint(
+                            skill_value_put_on_subtask >= skill_value_needed_by_task
+                        )
+                    else:
+                        # subtask optional
+                        self.add_implication(
+                            is_present_subtask,
+                            skill_value_put_on_subtask >= skill_value_needed_by_task,
+                        )
 
     def is_compatible_task_unary_resource(
         self, task: Task, unary_resource: UnaryResource
@@ -188,6 +249,6 @@ class WithoutSkillSchedulingCpSolver(
     """Mixin for solver on problems dealing with no skills."""
 
     def get_skill_variable(
-        self, task: Task, unary_resource: UnaryResource, skill: NoSkill
+        self, task: Task, unary_resource: UnaryResource, skill: NoSkill, i_subtask: int
     ) -> LinearExpr:
         return 0

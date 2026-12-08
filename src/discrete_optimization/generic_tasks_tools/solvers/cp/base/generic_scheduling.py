@@ -111,8 +111,9 @@ class GenericSchedulingCpSolver(
             if self.avoid_interval_optional_for_unary_resources:
                 # no optional interval, use rather demand variables
                 return [
-                    (self.get_task_interval(task=task), conso)
+                    (self.get_subtask_interval(task=task, i_subtask=i_subtask), conso)
                     for task in self.problem.tasks_list
+                    for i_subtask in range(self.problem.get_nb_max_subtasks(task))
                     if not isinstance(
                         (
                             conso := self.get_task_unary_resource_is_present_variable(
@@ -126,12 +127,13 @@ class GenericSchedulingCpSolver(
             else:
                 return [
                     (
-                        self.get_task_unary_resource_interval(
-                            task=task, unary_resource=resource
+                        self.get_subtask_unary_resource_interval(
+                            task=task, unary_resource=resource, i_subtask=i_subtask
                         ),
                         1,
                     )
                     for task in self.problem.tasks_list
+                    for i_subtask in range(self.problem.get_nb_max_subtasks(task))
                     if self.is_compatible_task_unary_resource(
                         task=task, unary_resource=resource
                     )
@@ -142,10 +144,10 @@ class GenericSchedulingCpSolver(
             return super().get_resource_consumption_intervals(resource=resource)
 
     @abstractmethod
-    def get_task_unary_resource_interval(
-        self, task: Task, unary_resource: UnaryResource
+    def get_subtask_unary_resource_interval(
+        self, task: Task, unary_resource: UnaryResource, i_subtask: int
     ) -> IntervalVar:
-        """Get the interval variable corresponding to given task conditioned to allocation of the given unary resource.
+        """Get the interval variable corresponding to given subtask conditioned to allocation of the given unary resource.
 
         The method may return an error (no variable existing) if
         `self.problem.is_compatible_task_unary_resource(task=task, unary_resource=unary_resource)` is false.

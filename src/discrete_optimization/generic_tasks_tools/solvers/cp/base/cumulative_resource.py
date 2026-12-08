@@ -14,8 +14,8 @@ from discrete_optimization.generic_tasks_tools.cumulative_resource import (
 from discrete_optimization.generic_tasks_tools.solvers.cp.base.calendar_resource import (
     CalendarResourceCpSolver,
 )
-from discrete_optimization.generic_tasks_tools.solvers.cp.base.multimode_scheduling import (
-    MultimodeSchedulingCpSolver,
+from discrete_optimization.generic_tasks_tools.solvers.cp.base.multimode_preemptive import (
+    MultimodePreemptiveCpSolver,
 )
 from discrete_optimization.generic_tasks_tools.solvers.cp.base.typing import (
     IntervalVar,
@@ -30,7 +30,7 @@ from discrete_optimization.generic_tasks_tools.solvers.cp.base.utils import (
 
 class CumulativeResourceSchedulingCpSolver(
     CalendarResourceCpSolver[Task, Resource],
-    MultimodeSchedulingCpSolver[Task],
+    MultimodePreemptiveCpSolver[Task],
     Generic[Task, CumulativeResource, OtherCalendarResource],
 ):
     """Base class for solvers dealing with scheduling problems handling cumulative resources."""
@@ -54,12 +54,14 @@ class CumulativeResourceSchedulingCpSolver(
             ):
                 # no optional interval, use rather demand variables
                 return [
-                    (self.get_task_interval(task=task), conso)
+                    (self.get_subtask_interval(task=task, i_subtask=i_subtask), conso)
                     for task in self.problem.tasks_list
+                    for i_subtask in range(self.problem.get_nb_max_subtasks(task))
                     if not isinstance(
                         (
                             conso := self.get_cumulative_resource_demand_variable(
-                                task=task, resource=resource
+                                task=task,
+                                resource=resource,
                             )
                         ),
                         int,
@@ -69,10 +71,13 @@ class CumulativeResourceSchedulingCpSolver(
             else:
                 return [
                     (
-                        self.get_task_mode_interval(task=task, mode=mode),
+                        self.get_subtask_mode_interval(
+                            task=task, mode=mode, i_subtask=i_subtask
+                        ),
                         conso,
                     )
                     for task in self.problem.tasks_list
+                    for i_subtask in range(self.problem.get_nb_max_subtasks(task))
                     for mode in self.problem.get_task_modes(task=task)
                     if (
                         conso := self.problem.get_cumulative_resource_consumption(
@@ -145,6 +150,9 @@ class CumulativeResourceSchedulingCpSolver(
         so that cumulative resource constraints are constraining these variables.
 
         Needed if `self.avoid_interval_optional_for_cumulative_resources` is set to True.
+
+        Note: this is the part independent of the unary resource allocation (even if such a depency exists),
+        so this is not dependent on subtask in case of preemptiion.
 
         Args:
             task:

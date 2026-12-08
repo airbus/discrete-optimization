@@ -315,7 +315,7 @@ class ResourceBlockingCpSolver(
     ) -> tuple[list[tuple[IntervalVar, LinearExpr]], set[Task]]:
         # return tasks that should be included in resource constraint
         # I.e not covered by span constraints
-        task_conso = {}
+        task_conso: dict[Task, tuple[tuple[IntervalVar, ...], LinearExpr]] = {}
         if self.problem.is_cumulative_resource(resource):
             if (
                 self.avoid_interval_optional_for_cumulative_resources
@@ -323,7 +323,15 @@ class ResourceBlockingCpSolver(
             ):
                 # no optional interval, use rather demand variables
                 task_conso = {
-                    task: (self.get_task_interval(task=task), conso)
+                    task: (
+                        tuple(
+                            self.get_subtask_interval(task=task, i_subtask=i_subtask)
+                            for i_subtask in range(
+                                self.problem.get_nb_max_subtasks(task)
+                            )
+                        ),
+                        conso,
+                    )
                     for task in self.problem.tasks_list
                     if not isinstance(
                         (
@@ -337,7 +345,17 @@ class ResourceBlockingCpSolver(
                 }
             else:
                 task_conso = {
-                    task: (self.get_task_mode_interval(task=task, mode=mode), conso)
+                    task: (
+                        tuple(
+                            self.get_subtask_mode_interval(
+                                task=task, mode=mode, i_subtask=i_subtask
+                            )
+                            for i_subtask in range(
+                                self.problem.get_nb_max_subtasks(task)
+                            )
+                        ),
+                        conso,
+                    )
                     for task in self.problem.tasks_list
                     for mode in self.problem.get_task_modes(task=task)
                     if (
@@ -359,7 +377,11 @@ class ResourceBlockingCpSolver(
                                 remove.add(t)
         for t in remove:
             task_conso.pop(t)
-        return list(task_conso.values()), remove
+        return [
+            (subtask_interval, conso)
+            for subtasks_intervals, conso in task_conso.values()
+            for subtask_interval in subtasks_intervals
+        ], remove
 
     def create_cumulative_constraint_including_blocking(
         self, resource: CumulativeResource

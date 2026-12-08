@@ -29,6 +29,9 @@ from discrete_optimization.generic_tasks_tools.objectives.makespan import (
 from discrete_optimization.generic_tasks_tools.objectives.mode_cost import (
     ModeCostComputer,
 )
+from discrete_optimization.generic_tasks_tools.objectives.preemptive import (
+    NbPreemptionsObjectiveComputer,
+)
 from discrete_optimization.generic_tasks_tools.objectives.resource_levels import (
     CalendarRenewableResourceLevelObjectiveComputer,
     NonRenewableResourceLevelObjectiveComputer,
@@ -83,6 +86,9 @@ from discrete_optimization.generic_tasks_tools.solvers.cp.base.objectives.makesp
 from discrete_optimization.generic_tasks_tools.solvers.cp.base.objectives.mode_cost import (
     ModeCostModelerCp,
 )
+from discrete_optimization.generic_tasks_tools.solvers.cp.base.objectives.preemptive import (
+    NbPreemptionsModelerCp,
+)
 from discrete_optimization.generic_tasks_tools.solvers.cp.base.objectives.resource_levels import (
     CalendarRenewableResourceLevelModelerCp,
     NonRenewableResourceLevelModelerCp,
@@ -133,4 +139,5 @@ mapping_computer_to_modeler = {
     WeightedNumberLateComputer: WeightedNumberLateModelerCp,
     WeightedNumberLateTasksInBatchComputer: WeightedNumberLateInBatchModelerCp,
     RoutingCostComputer: RoutingCostsModelerCp,
+    NbPreemptionsObjectiveComputer: NbPreemptionsModelerCp,
 }

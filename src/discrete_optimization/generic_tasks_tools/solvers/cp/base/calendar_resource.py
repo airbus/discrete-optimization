@@ -88,7 +88,7 @@ class CalendarResourceCpSolver(SchedulingCpSolver[Task], Generic[Task, Resource]
         """Get all intervals where a given resource is consumed by a task, and related consumption value.
 
         To take into account optional tasks;
-        - either the resource returned should constrained to 0 when the task is absent,
+        - either the resource returned should be constrained to 0 when the task is absent,
         - or the interval should be optional with the corresponding is_present variable being 0 when the task is absent.
 
         Args:

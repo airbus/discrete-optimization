@@ -414,7 +414,11 @@ class EntityIntervalsMixin(
         )
         self._durations_entity[entity] = self.get_duration_variable(task)
         is_present = self._get_entity_is_active_var(entity)
-        if isinstance(is_present, int) and is_present == 1:
+        if (
+            isinstance(is_present, int)
+            and is_present == 1
+            and self.problem.get_nb_max_subtasks(task) == 1
+        ):
             self._intervals_entity[entity] = self.get_task_interval(task)
         else:
             self._intervals_entity[entity] = self.create_interval_var(

@@ -9,8 +9,8 @@ from discrete_optimization.generic_tasks_tools.exclusions import (
     ExclusionResource,
     Task,
 )
-from discrete_optimization.generic_tasks_tools.solvers.cp.base.multimode_scheduling import (
-    MultimodeSchedulingCpSolver,
+from discrete_optimization.generic_tasks_tools.solvers.cp.base.multimode_preemptive import (
+    MultimodePreemptiveCpSolver,
 )
 from discrete_optimization.generic_tasks_tools.solvers.cp.base.typing import (
     LinearExpr,
@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 
 class ExclusionCpSolver(
-    MultimodeSchedulingCpSolver[Task], Generic[Task, ExclusionResource]
+    MultimodePreemptiveCpSolver[Task], Generic[Task, ExclusionResource]
 ):
     problem: ExclusionProblem[Task, ExclusionResource]
     exclusion_resource_demand_vars: dict[tuple[Task, ExclusionResource], LinearExpr]
@@ -99,13 +99,16 @@ class ExclusionCpSolver(
             demands_consuming = [
                 self.get_exclusion_resource_demand_variable(task=task, resource=r)
                 for task in tasks_possibly_blocked
+                for i_subtask in range(self.problem.get_nb_max_subtasks(task))
             ]
             if no_scheduling:
                 # scheduling ignored: no need for interval variables (not even created)
                 intervals_consuming = []
             else:
                 intervals_consuming = [
-                    self.get_task_interval(task) for task in tasks_possibly_blocked
+                    self.get_subtask_interval(task=task, i_subtask=i_subtask)
+                    for task in tasks_possibly_blocked
+                    for i_subtask in range(self.problem.get_nb_max_subtasks(task))
                 ]
                 is_present_task_consuming = []  # included in intervals
             # Classical cumulative constraint.
@@ -127,10 +130,14 @@ class ExclusionCpSolver(
                 # This is a common case, where there is a nice compact cumulative formulation
                 nb_tasks_blocking = len(tasks_possibly_blocking)
                 intervals_ = [
-                    self.get_task_interval(task) for task in tasks_possibly_blocking
+                    self.get_subtask_interval(task=task, i_subtask=i_subtask)
+                    for task in tasks_possibly_blocking
+                    for i_subtask in range(self.problem.get_nb_max_subtasks(task))
                 ]
                 demands_ = [
-                    self.exclusion_vars[task, r] for task in tasks_possibly_blocking
+                    self.exclusion_vars[task, r]
+                    for task in tasks_possibly_blocking
+                    for i_subtask in range(self.problem.get_nb_max_subtasks(task))
                 ]
                 intervals_.extend(intervals_consuming)
                 demands_.extend([nb_tasks_blocking * d for d in demands_consuming])
@@ -145,10 +152,14 @@ class ExclusionCpSolver(
             else:
                 # We need to put some manual no overlap...
                 intervals_blocking = [
-                    self.get_task_interval(task) for task in tasks_possibly_blocking
+                    self.get_subtask_interval(task=task, i_subtask=i_subtask)
+                    for task in tasks_possibly_blocking
+                    for i_subtask in range(self.problem.get_nb_max_subtasks(task))
                 ]
                 demands_blocking = [
-                    self.exclusion_vars[task, r] for task in tasks_possibly_blocking
+                    self.exclusion_vars[task, r]
+                    for task in tasks_possibly_blocking
+                    for i_subtask in range(self.problem.get_nb_max_subtasks(task))
                 ]
                 for i_blocked in range(len(intervals_consuming)):
                     for i_blocking in range(len(intervals_blocking)):

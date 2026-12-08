@@ -67,16 +67,14 @@ class CalendarResourceGenericCpSolver(
     """Flag to use rather no_overlap constraint when resource capacity is 1."""
     use_cumulative_for_capa_1: bool = False
     """Flag to use rather cumulative constraint when resource capacity is 1."""
-    merged_demand_var_for_task: dict[tuple[Task, CumulativeResource], LinearExpr]
+    merged_demand_var_for_task: dict[tuple[Task, CumulativeResource, int], LinearExpr]
     initialized_merged_demand_var_for_task: bool = False
 
-    def get_resource_interval_and_consumption_for_task(
-        self,
-        resource: Resource,
-        task: Task,
+    def get_resource_interval_and_consumption_for_subtask(
+        self, resource: Resource, task: Task, i_subtask: int
     ) -> tuple[IntervalVar, LinearExpr]:
-        conso = self.merged_demand_var_for_task[(task, resource)]
-        return self.get_task_interval(task=task), conso
+        conso = self.merged_demand_var_for_task[(task, resource, i_subtask)]
+        return self.get_subtask_interval(task=task, i_subtask=i_subtask), conso
 
     # Warning : this impacts the create_calendar_resources_constraint(),
     # including the unary resource dependent consumption
@@ -92,10 +90,15 @@ class CalendarResourceGenericCpSolver(
             ):
                 # no optional interval, use rather demand variables
                 return [
-                    (self.get_task_interval(task=task), conso)
+                    (self.get_subtask_interval(task=task, i_subtask=i_subtask), conso)
                     for task in self.problem.tasks_list
+                    for i_subtask in range(self.problem.get_nb_max_subtasks(task))
                     if not isinstance(
-                        (conso := self.merged_demand_var_for_task[(task, resource)]),
+                        (
+                            conso := self.merged_demand_var_for_task[
+                                (task, resource, i_subtask)
+                            ]
+                        ),
                         int,
                     )
                     or conso > 0
@@ -103,10 +106,13 @@ class CalendarResourceGenericCpSolver(
             else:
                 return [
                     (
-                        self.get_task_mode_interval(task=task, mode=mode),
+                        self.get_subtask_mode_interval(
+                            task=task, mode=mode, i_subtask=i_subtask
+                        ),
                         conso,
                     )
                     for task in self.problem.tasks_list
+                    for i_subtask in range(self.problem.get_nb_max_subtasks(task))
                     for mode in self.problem.get_task_modes(task=task)
                     if (
                         conso := self.problem.get_cumulative_resource_consumption(
@@ -139,10 +145,15 @@ class CalendarResourceGenericCpSolver(
             ):
                 # no optional interval, use rather demand variables
                 return [
-                    (self.get_task_interval(task=task), conso)
+                    (self.get_subtask_interval(task=task, i_subtask=i_subtask), conso)
                     for task in self.problem.tasks_list
+                    for i_subtask in range(self.problem.get_nb_max_subtasks(task))
                     if not isinstance(
-                        (conso := self.merged_demand_var_for_task[(task, resource)]),
+                        (
+                            conso := self.merged_demand_var_for_task[
+                                (task, resource, i_subtask)
+                            ]
+                        ),
                         int,
                     )
                     or conso > 0
@@ -151,10 +162,13 @@ class CalendarResourceGenericCpSolver(
             else:
                 return [
                     (
-                        self.get_task_mode_interval(task=task, mode=mode),
+                        self.get_subtask_mode_interval(
+                            task=task, mode=mode, i_subtask=i_subtask
+                        ),
                         conso,
                     )
                     for task in self.problem.tasks_list
+                    for i_subtask in range(self.problem.get_nb_max_subtasks(task))
                     for mode in self.problem.get_task_modes(task=task)
                     if (
                         conso := self.problem.get_cumulative_resource_consumption(
@@ -169,63 +183,69 @@ class CalendarResourceGenericCpSolver(
                 f"{resource} is not a cumulative resource whose consumption depends only on task mode."
             )
 
-    def get_resource_interval_and_consumption_for_task_and_mode(
-        self, resource: Resource, task: Task, mode: int
+    def get_resource_interval_and_consumption_for_subtask_and_mode(
+        self, resource: Resource, task: Task, mode: int, i_subtask: int
     ) -> tuple[IntervalVar, LinearExpr]:
         if self.problem.is_cumulative_resource_task_mode_consumption_dependent(
             resource, task, mode
         ):
             return (
-                self.get_task_mode_interval(task=task, mode=mode),
-                self.merged_demand_var_for_task[(task, resource)],
+                self.get_subtask_mode_interval(
+                    task=task, mode=mode, i_subtask=i_subtask
+                ),
+                self.merged_demand_var_for_task[(task, resource, i_subtask)],
             )
         return (
-            self.get_task_mode_interval(task=task, mode=mode),
-            self.merged_demand_var_for_task[(task, resource)],
+            self.get_subtask_mode_interval(task=task, mode=mode, i_subtask=i_subtask),
+            self.merged_demand_var_for_task[(task, resource, i_subtask)],
         )
 
     def initialize_merged_demand_var(self):
         self.merged_demand_var_for_task = {}
         for task in self.problem.tasks_list:
             for resource in self.problem.cumulative_resources_list:
-                unary_demand = self.get_resource_demand_from_unary(
-                    task=task, resource=resource
-                )
-                if isinstance(unary_demand, int):
-                    self.merged_demand_var_for_task[(task, resource)] = (
-                        unary_demand
-                        + self.get_cumulative_resource_demand_variable(
-                            task=task, resource=resource
-                        )
+                for i_subtask in range(self.problem.get_nb_max_subtasks(task)):
+                    unary_demand = self.get_resource_demand_from_unary(
+                        task=task, resource=resource, i_subtask=i_subtask
                     )
-                else:
-                    # TODO reduce domain
-                    domain = self.problem.get_possible_cumulative_resource_consumption_all_modes(
-                        resource=resource, task=task
-                    )
-                    possible_unary_demand = [
-                        self.problem.get_resource_consumption_when_unary_resource_allocated(
-                            task=task, mode=mode, unary_resource=ur, resource=resource
+                    if isinstance(unary_demand, int):
+                        self.merged_demand_var_for_task[(task, resource, i_subtask)] = (
+                            unary_demand
+                            + self.get_cumulative_resource_demand_variable(
+                                task=task, resource=resource
+                            )
                         )
-                        for mode in self.problem.get_task_modes(task)
-                        for ur in self.problem.unary_resources_list
-                    ]
-                    max_val = max(domain)
-                    max_unary_demand = max(possible_unary_demand)
-                    self.merged_demand_var_for_task[(task, resource)] = (
-                        self.create_int_var(
-                            lb=0,
-                            ub=max_val + max_unary_demand,
-                            name=f"merged_conso_{resource}_{task}",
+                    else:
+                        # TODO reduce domain
+                        domain = self.problem.get_possible_cumulative_resource_consumption_all_modes(
+                            resource=resource, task=task
                         )
-                    )
-                    self.add_bool_constraint(
-                        self.merged_demand_var_for_task[(task, resource)]
-                        == unary_demand
-                        + self.get_cumulative_resource_demand_variable(
-                            task=task, resource=resource
+                        possible_unary_demand = [
+                            self.problem.get_resource_consumption_when_unary_resource_allocated(
+                                task=task,
+                                mode=mode,
+                                unary_resource=ur,
+                                resource=resource,
+                            )
+                            for mode in self.problem.get_task_modes(task)
+                            for ur in self.problem.unary_resources_list
+                        ]
+                        max_val = max(domain)
+                        max_unary_demand = max(possible_unary_demand)
+                        self.merged_demand_var_for_task[(task, resource, i_subtask)] = (
+                            self.create_int_var(
+                                lb=0,
+                                ub=max_val + max_unary_demand,
+                                name=f"merged_conso_{resource}_{task}_{i_subtask}",
+                            )
                         )
-                    )
+                        self.add_bool_constraint(
+                            self.merged_demand_var_for_task[(task, resource, i_subtask)]
+                            == unary_demand
+                            + self.get_cumulative_resource_demand_variable(
+                                task=task, resource=resource
+                            )
+                        )
         self.initialized_merged_demand_var_for_task = True
 
     def create_calendar_resources_constraint(self, resource: Resource):
@@ -285,17 +305,19 @@ class CalendarResourceGenericCpSolver(
             task_to_include_as_one.update(tasks_of_interest_with_unary_dependent)
             # Include with blocking
             itvs = [
-                self.get_resource_interval_and_consumption_for_task(
-                    resource=resource, task=t
+                self.get_resource_interval_and_consumption_for_subtask(
+                    resource=resource, task=t, i_subtask=i_subtask
                 )
                 for t in task_to_include_as_one
+                for i_subtask in range(self.problem.get_nb_max_subtasks(t))
             ]
             itvs.extend(
                 [
-                    self.get_resource_interval_and_consumption_for_task_and_mode(
-                        resource=resource, task=x[0], mode=x[1]
+                    self.get_resource_interval_and_consumption_for_subtask_and_mode(
+                        resource=resource, task=x[0], mode=x[1], i_subtask=i_subtask
                     )
                     for x in task_mode_to_include
+                    for i_subtask in range(self.problem.get_nb_max_subtasks(x[0]))
                 ]
             )
             calendar_intervals = [
@@ -341,17 +363,19 @@ class CalendarResourceGenericCpSolver(
                     )
             # without removed task =
             itvs = [
-                self.get_resource_interval_and_consumption_for_task(
-                    resource=resource, task=t
+                self.get_resource_interval_and_consumption_for_subtask(
+                    resource=resource, task=t, i_subtask=i_subtask
                 )
                 for t in task_to_include_as_one_all
+                for i_subtask in range(self.problem.get_nb_max_subtasks(t))
             ]
             itvs.extend(
                 [
-                    self.get_resource_interval_and_consumption_for_task_and_mode(
-                        resource=resource, task=x[0], mode=x[1]
+                    self.get_resource_interval_and_consumption_for_subtask_and_mode(
+                        resource=resource, task=x[0], mode=x[1], i_subtask=i_subtask
                     )
                     for x in task_mode_to_include_as_one_all
+                    for i_subtask in range(self.problem.get_nb_max_subtasks(x[0]))
                 ]
             )
             all_intervals = []
@@ -467,10 +491,11 @@ class CalendarResourceGenericCpSolver(
                 intervals_with_calendar = []
                 intervals_with_calendar.extend(
                     [
-                        self.get_resource_interval_and_consumption_for_task(
-                            resource, task
+                        self.get_resource_interval_and_consumption_for_subtask(
+                            resource=resource, task=task, i_subtask=i_subtask
                         )
                         for task in self.problem.tasks_list
+                        for i_subtask in range(self.problem.get_nb_max_subtasks(task))
                         if not self.problem.is_task_calendar_preempted(task)
                         and task not in to_remove
                     ]
