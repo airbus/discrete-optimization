@@ -549,12 +549,15 @@ class GenericSchedulingAutoCpSolver(
     ) -> None:
         if modes is None:
             modes = self.problem.get_task_modes(task=task)
+        dur = self.problem.get_task_mode_duration(task=task, mode=mode)
+        if self.problem.is_task_calendar_preempted(task):
+            dur = self.get_duration_variable(task=task, task_interval_will_exist=True)
         if len(modes) == 1:  # single mode
             # create the interval var with start and end => constraint on end - start
             if task in self.task_is_scheduled:
                 self.modes_intervals[task][mode] = self.create_interval_var(
                     start=self.start_or_end_variables[task, StartOrEnd.START],
-                    duration=self.problem.get_task_mode_duration(task=task, mode=mode),
+                    duration=dur,
                     end=self.start_or_end_variables[task, StartOrEnd.END],
                     presence=self.task_is_scheduled[task],
                     name=f"interval_mode_{task}_{mode}",
@@ -562,7 +565,7 @@ class GenericSchedulingAutoCpSolver(
             else:
                 self.modes_intervals[task][mode] = self.create_interval_var(
                     start=self.start_or_end_variables[task, StartOrEnd.START],
-                    duration=self.problem.get_task_mode_duration(task=task, mode=mode),
+                    duration=dur,
                     end=self.start_or_end_variables[task, StartOrEnd.END],
                     name=f"interval_mode_{task}_{mode}",
                 )
@@ -574,7 +577,6 @@ class GenericSchedulingAutoCpSolver(
             is_present_mode = self.modes_is_present[task][mode]
             start = self.start_or_end_variables[task, StartOrEnd.START]
             end = self.start_or_end_variables[task, StartOrEnd.END]
-            duration_mode = self.problem.get_task_mode_duration(task=task, mode=mode)
             if self.duplicate_start_var_per_mode:
                 # create new start variable per mode to model the interval
                 start_mode = self.create_int_var(
@@ -589,16 +591,16 @@ class GenericSchedulingAutoCpSolver(
                 self.modes_start_variables[task][mode] = start_mode
                 self.modes_intervals[task][mode] = self.create_interval_var(
                     start=start_mode,
-                    duration=duration_mode,
+                    duration=dur,
                     presence=is_present_mode,
                     name=f"interval_mode_{task}_{mode}",
                 )
                 self.add_implication(is_present_mode, start_mode == start)
-                self.add_implication(is_present_mode, start_mode + duration_mode == end)
+                self.add_implication(is_present_mode, start_mode + dur == end)
             else:
                 self.modes_intervals[task][mode] = self.create_interval_var(
                     start=start,
-                    duration=duration_mode,
+                    duration=dur,
                     end=end,
                     presence=is_present_mode,
                     name=f"interval_mode_{task}_{mode}",
