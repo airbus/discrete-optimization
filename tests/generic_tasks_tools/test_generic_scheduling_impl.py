@@ -1561,3 +1561,45 @@ def test_problem_preemptible(problem_preemptible, caplog):
     with caplog.at_level(logging.DEBUG):
         assert not problem.satisfy(sol_preempted)
     assert "forbidden" in caplog.text
+
+
+def test_tasks_bounds_preemptible():
+    problem = GenericSchedulingImplProblem(
+        horizon=6,
+        durations_per_mode={"task": {0: 2, 1: 5}},
+        nb_max_preemptions={"task": 3},
+        min_duration_per_subtask={"task": 1},
+    )
+    expected_task_bound = (0, 2, 4, 6)
+    assert problem.compute_tighter_task_bounds()["task"] == expected_task_bound
+
+    subtasks_bounds = problem.compute_subtasks_bounds(
+        use_cpm_for_subtask_bounds=False, absent_subtask_as_zero_duration=False
+    )["task"]
+    print(subtasks_bounds)
+    assert subtasks_bounds[0] == (0, 1, 4, 6)
+    assert subtasks_bounds[-1] == (0, 2, 5, 6)
+    assert subtasks_bounds[1] == (0, 1, 5, 6)
+
+    subtasks_bounds = problem.compute_subtasks_bounds(
+        use_cpm_for_subtask_bounds=False, absent_subtask_as_zero_duration=True
+    )["task"]
+    print(subtasks_bounds)
+    assert subtasks_bounds[0] == (0, 1, 4, 6)
+    assert subtasks_bounds[-1] == (0, 2, 6, 6)
+    assert subtasks_bounds[1] == (0, 0, 6, 6)
+
+    subtasks_bounds = problem.compute_subtasks_bounds(
+        use_cpm_for_subtask_bounds=True, absent_subtask_as_zero_duration=False
+    )["task"]
+    print(subtasks_bounds)
+    assert subtasks_bounds[0] == (0, 1, 2, 3)
+    assert subtasks_bounds[-1] == (3, 4, 5, 6)
+    assert subtasks_bounds[1] == (1, 2, 3, 4)
+    subtasks_bounds = problem.compute_subtasks_bounds(
+        use_cpm_for_subtask_bounds=True, absent_subtask_as_zero_duration=True
+    )["task"]
+    print(subtasks_bounds)
+    assert subtasks_bounds[0] == (0, 1, 4, 6)
+    assert subtasks_bounds[-1] == (1, 2, 6, 6)
+    assert subtasks_bounds[1] == (1, 1, 6, 6)

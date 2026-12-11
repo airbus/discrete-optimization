@@ -42,6 +42,37 @@ class SchedulingProblem(TasksProblem[Task]):
         """Get an upper bound on global makespan."""
         pass
 
+    @optional_override
+    def get_max_duration(self, task: Task) -> int:
+        """Get the max duration allowed for given task.
+
+        Note: it takes into account potential breaks during the execution of the task.
+        It is the maximum value of end - start.
+
+        Default to horizon.
+
+        Args:
+            task:
+
+        Returns:
+
+        """
+        return self.get_makespan_upper_bound()
+
+    @optional_override
+    def get_min_duration(self, task: Task) -> int:
+        """Get the max duration allowed for given task.
+
+        Default to 0.
+
+        Args:
+            task:
+
+        Returns:
+
+        """
+        return 0
+
 
 class SchedulingSolution(TasksSolution[Task]):
     """Base class for solution to scheduling problems."""

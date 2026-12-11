@@ -46,9 +46,12 @@ from discrete_optimization.generic_tasks_tools.non_renewable_resource import (
 from discrete_optimization.generic_tasks_tools.objectives.objective_computer import (
     ObjectiveComputer,
 )
-from discrete_optimization.generic_tasks_tools.precedence_scheduling import (
-    PrecedenceSchedulingProblem,
-    PrecedenceSchedulingSolution,
+from discrete_optimization.generic_tasks_tools.precedence_scheduling_with_timewindow import (
+    PrecedenceSchedulingTimeWindowProblem,
+    PrecedenceSchedulingTimeWindowSolution,
+)
+from discrete_optimization.generic_tasks_tools.precedence_scheduling_with_timewindow_impl import (
+    PrecedenceSchedulingTimeWindowImplProblem,
 )
 from discrete_optimization.generic_tasks_tools.resource_blocking import (
     ResourceBlockingProblem,
@@ -73,10 +76,6 @@ from discrete_optimization.generic_tasks_tools.timelag import (
     TimelagProblem,
     TimelagSolution,
     consolidate_min_time_lags,
-)
-from discrete_optimization.generic_tasks_tools.timewindow import (
-    TimewindowProblem,
-    TimewindowSolution,
 )
 from discrete_optimization.generic_tools.do_problem import (
     ModeOptim,
@@ -103,9 +102,8 @@ class GenericSchedulingProblem(
         Task, CumulativeResource, UnaryResource, UnaryResource
     ],
     NonRenewableResourceProblem[Task, NonRenewableResource, UnaryResource],
-    PrecedenceSchedulingProblem[Task],
+    PrecedenceSchedulingTimeWindowProblem[Task],
     TimelagProblem[Task],
-    TimewindowProblem[Task],
     NoOverlapProblem[Task],
     AlternativeSchedulingProblem[Task],
     Generic[
@@ -185,20 +183,37 @@ class GenericSchedulingProblem(
         """Check if given resource is a unary resource."""
         return resource in self.unary_resources_list
 
+    def get_max_duration(self, task: Task) -> int:
+        """Get max duration of a task.
+
+        In case of preemption, as it takes into account potential breaks,
+        it is equal to horizon - min_start
+
+        """
+        if self.is_preemptible(task):
+            return (
+                self.get_makespan_upper_bound()
+                - self.get_task_start_or_end_lower_bound(
+                    task=task, start_or_end=StartOrEnd.START
+                )
+            )
+        else:
+            return super().get_max_duration(task)
+
     @wrapt.lru_cache(maxsize=None)
     def get_task_start_or_end_tighter_lower_bound(
         self,
         task: Task,
         start_or_end: StartOrEnd,
-        use_cpm: bool = False,
         horizon: Optional[int] = None,
+        use_cpm: bool = False,
     ) -> int:
         """Get a tighter lower bound on task start or end using possible durations.
 
         Args:
-            use_cpm: whether to use CPM propagating bounds through precedence graph
             horizon: new horizon to take into account when computing tighter bounds,
                 default to problem horizon.
+            use_cpm: whether to use CPM propagating bounds through precedence graph
 
         """
         if horizon is None:
@@ -216,61 +231,27 @@ class GenericSchedulingProblem(
                 case _:
                     return end_lower_bound
         else:
-            if start_or_end == StartOrEnd.START:
-                return max(  # best bound between:
-                    # default bound
-                    0,
-                    # initial pb bound
-                    self.get_task_start_or_end_lower_bound(
-                        task=task, start_or_end=StartOrEnd.START
-                    ),
-                    # bound deduced from initial end lower bound and max duration
-                    self.get_task_start_or_end_lower_bound(
-                        task=task, start_or_end=StartOrEnd.END
-                    )
-                    - max(
-                        self.get_task_mode_duration(task=task, mode=mode)
-                        for mode in self.get_task_modes(task)
-                    )
-                    # beware: in case of preemption, no more max duration!
-                    if not self.is_preemptible(task)
-                    else 0,
-                )
-            else:
-                return max(  # best bound between:
-                    # default bound
-                    0,
-                    # initial pb bound
-                    self.get_task_start_or_end_lower_bound(
-                        task=task, start_or_end=StartOrEnd.END
-                    ),
-                    # bound deduced from initial start lower bound and min duration
-                    max(
-                        self.get_task_start_or_end_lower_bound(
-                            task=task, start_or_end=StartOrEnd.START
-                        ),
-                        0,  # clip at 0
-                    )
-                    + min(
-                        self.get_task_mode_duration(task=task, mode=mode)
-                        for mode in self.get_task_modes(task)
-                    ),
-                )
+            # no propagation, only using problem bounds + possible durations + new horizon
+            return super().get_task_start_or_end_tighter_lower_bound(
+                task=task,
+                start_or_end=start_or_end,
+                horizon=horizon,
+            )
 
     @wrapt.lru_cache(maxsize=None)
     def get_task_start_or_end_tighter_upper_bound(
         self,
         task: Task,
         start_or_end: StartOrEnd,
-        use_cpm: bool = False,
         horizon: Optional[int] = None,
+        use_cpm: bool = False,
     ) -> int:
         """Get a tighter upper bound on task start or end using possible durations.
 
         Args:
-            use_cpm: whether to use CPM propagating bounds through precedence graph
             horizon: new horizon to take into account when computing tighter bounds,
                 default to problem horizon.
+            use_cpm: whether to use CPM propagating bounds through precedence graph
 
         """
         if horizon is None:
@@ -289,44 +270,11 @@ class GenericSchedulingProblem(
                     return end_upper_bound
         else:
             # no propagation, only using problem bounds + possible durations + new horizon
-            if start_or_end == StartOrEnd.START:
-                return min(  # best bound between:
-                    # initial pb bound
-                    self.get_task_start_or_end_upper_bound(
-                        task=task, start_or_end=StartOrEnd.START
-                    ),
-                    # bound deduced from initial end upper bound (clipped at new horizon) and min duration
-                    min(
-                        self.get_task_start_or_end_upper_bound(
-                            task=task, start_or_end=StartOrEnd.END
-                        ),
-                        horizon,  # new horizon
-                    )
-                    - min(  # min duration
-                        self.get_task_mode_duration(task=task, mode=mode)
-                        for mode in self.get_task_modes(task)
-                    ),
-                )
-            else:
-                return min(  # best bound between:
-                    # default bound: new horizon
-                    horizon,
-                    # initial pb bound
-                    self.get_task_start_or_end_upper_bound(
-                        task=task, start_or_end=StartOrEnd.END
-                    ),
-                    # bound deduced from initial start upper bound and max duration
-                    self.get_task_start_or_end_upper_bound(
-                        task=task, start_or_end=StartOrEnd.START
-                    )
-                    + max(
-                        self.get_task_mode_duration(task=task, mode=mode)
-                        for mode in self.get_task_modes(task)
-                    )
-                    # beware: in case of preemption, no more max duration!
-                    if not self.is_preemptible(task)
-                    else horizon,
-                )
+            return super().get_task_start_or_end_tighter_upper_bound(
+                task=task,
+                start_or_end=start_or_end,
+                horizon=horizon,
+            )
 
     def update_task_bounds(self) -> None:
         """Method to be called when problem time windows are updated.
@@ -340,14 +288,17 @@ class GenericSchedulingProblem(
 
     @wrapt.lru_cache(maxsize=None)
     def compute_tighter_task_bounds(
-        self, use_cpm: bool = False, horizon: Optional[int] = None
+        self,
+        horizon: Optional[int] = None,
+        use_cpm: bool = False,
     ) -> dict[Task, tuple[int, int, int, int]]:
         """Compute tighter task bounds from problem time windows and min-max tak durations.
 
         Args:
-            use_cpm: whether to use CPM propagating bounds through precedence graph
             horizon: new horizon to take into account when computing tighter bounds,
                 default to problem horizon.
+            use_cpm: whether to use CPM propagating bounds through precedence graph
+
 
         Returns:
             {task: (start_lower_bound, end_lower_bound, start_upper_bound, end_upper_bound)}
@@ -362,35 +313,188 @@ class GenericSchedulingProblem(
             cpm.compute_task_bounds()
             return cpm.get_task_bounds()
         else:
-            return {
-                task: (
-                    self.get_task_start_or_end_tighter_lower_bound(
-                        task=task,
-                        start_or_end=StartOrEnd.START,
-                        horizon=horizon,
-                        use_cpm=False,
-                    ),
-                    self.get_task_start_or_end_tighter_lower_bound(
-                        task=task,
-                        start_or_end=StartOrEnd.END,
-                        horizon=horizon,
-                        use_cpm=False,
-                    ),
-                    self.get_task_start_or_end_tighter_upper_bound(
-                        task=task,
-                        start_or_end=StartOrEnd.START,
-                        horizon=horizon,
-                        use_cpm=False,
-                    ),
-                    self.get_task_start_or_end_tighter_upper_bound(
-                        task=task,
-                        start_or_end=StartOrEnd.END,
-                        horizon=horizon,
-                        use_cpm=False,
-                    ),
+            return super().compute_tighter_task_bounds(horizon=horizon)
+
+    def get_min_duration_subtask(
+        self, task: Task, i_subtask: int, absent_subtask_as_zero_duration: bool = False
+    ) -> int:
+        """Compute the minimum duration of given subtask.
+
+        To be used by `compute_subtasks_bounds()` and solvers modeling subtask duration
+
+        Args:
+            task:
+            i_subtask:
+            absent_subtask_as_zero_duration: if a subtask is absent (because no preemption), it is modeled
+                as a 0-duration subtask scheduled at the end of previous subtask.
+                This modeling will bypass the min-duration-per-subtask and min-timelag-between-subtasks constraints.
+                This can be useful when initializing variables for subtasks start/end in a cp solver
+
+        """
+        if i_subtask == 0:
+            # first subtask: min between actual task min duration (if no preemption) and min duration per subtask
+            return min(
+                self.get_min_duration(task),
+                self.get_min_duration_per_subtask(task),
+            )
+        else:
+            # next subtasks: 0 if modeling absent subtask as 0-duration subtask
+            return (
+                0
+                if absent_subtask_as_zero_duration
+                else self.get_min_duration_per_subtask(task)
+            )
+
+    def get_max_duration_subtask(self, task: Task, i_subtask: int) -> int:
+        """Compute the maximum duration of given subtask.
+
+        To be used by `compute_subtasks_bounds()` and solvers modeling subtask duration
+
+        Args:
+            task:
+            i_subtask:
+
+        """
+        return self.get_max_duration(task)
+
+    def get_min_duration_subtask_mode(
+        self,
+        task: Task,
+        i_subtask: int,
+        mode: int,
+        absent_subtask_as_zero_duration: bool = False,
+    ) -> int:
+        """Compute the minimum duration of given subtask in given mode.
+
+        To be used solvers modeling subtask duration in a given mode.
+
+        Args:
+            task:
+            i_subtask:
+            mode:
+            absent_subtask_as_zero_duration: if a subtask is absent (because no preemption), it is modeled
+                as a 0-duration subtask scheduled at the end of previous subtask.
+                This modeling will bypass the min-duration-per-subtask and min-timelag-between-subtasks constraints.
+                This can be useful when initializing variables for subtasks start/end in a cp solver
+
+        """
+        if i_subtask == 0:
+            # first subtask: min between actual task min duration (if no preemption) and min duration per subtask
+            return min(
+                self.get_task_mode_duration(task=task, mode=mode),
+                self.get_min_duration_per_subtask(task),
+            )
+        else:
+            # next subtasks: 0 if modeling absent subtask as 0-duration subtask
+            return (
+                0
+                if absent_subtask_as_zero_duration
+                else self.get_min_duration_per_subtask(task)
+            )
+
+    def get_max_duration_subtask_mode(
+        self, task: Task, i_subtask: int, mode: int
+    ) -> int:
+        """Compute the maximum duration of given subtask in given mode.
+
+        To be used solvers modeling subtask duration in a given mode.
+
+        """
+        return self.get_task_mode_duration(task=task, mode=mode)
+
+    def compute_subtasks_bounds(
+        self,
+        horizon: Optional[int] = None,
+        tasks_bounds: Optional[dict[Task, tuple[int, int, int, int]]] = None,
+        use_cpm_for_task_bounds: bool = False,
+        absent_subtask_as_zero_duration: bool = False,
+        use_cpm_for_subtask_bounds: bool = True,
+    ) -> dict[Task, list[tuple[int, int, int, int]]]:
+        """Get bounds for each subtask of given task.
+
+        Initial subtasks bounds are their corresponding task bounds, but tighter bounds can be computed by using
+        - minimum/maximum duration of a subtask: using task min/max duration + min duration per subtask
+        - precedence: each subtask must be done before the other (by CPM propagation)
+
+        Note: the first subtask can last less than `self.get_min_duration_per_subtask(task)` in case of no preemption.
+
+        Args:
+            horizon: new horizon to take into account when computing tighter bounds,
+                default to problem horizon.
+            tasks_bounds: if provided, use these bounds for the tasks to initiate subtasks bounds instead of computing them
+            use_cpm_for_task_bounds: whether to use a CPM to propagate bounds through precedence graph
+                for tight task bounds. Ignored if `tasks_bounds` is provided.
+            absent_subtask_as_zero_duration: if a subtask is absent (because no preemption), it is modeled
+                as a 0-duration subtask scheduled at the end of previous subtask.
+                This modeling will bypass the min-duration-per-subtask and min-timelag-between-subtasks constraints.
+                This can be useful when initializing variables for subtasks start/end in a cp solver
+            use_cpm_for_subtask_bounds: whether to use a CPM to propagate subtasks bounds
+                (via crude precedence graph subtask i -> subtask i+1)
+
+
+        """
+        if tasks_bounds is None:
+            tasks_bounds = self.compute_tighter_task_bounds(
+                horizon=horizon, use_cpm=use_cpm_for_task_bounds
+            )
+        subtasks_bounds: dict[Task, list[tuple[int, int, int, int]]] = {}
+        for task, task_bounds in tasks_bounds.items():
+            nb_max_subtasks = self.get_nb_max_subtasks(task)
+            if nb_max_subtasks == 1:
+                # no preemption keep task bounds
+                subtasks_bounds[task] = [task_bounds]
+                continue
+            # initial bounds for subtasks
+            start_lb, end_lb, start_ub, end_ub = task_bounds
+            subtasks_time_windows: dict[int, tuple[int, int, int, int]] = {
+                # worse cases: subtasks of duration 0 => end_subtask = start_lb or start_subtask = end_ub)
+                # actual min-duration will be taken into account in subproblem.compute_tighter_task_bounds()
+                i_subtask: (
+                    start_lb,
+                    end_lb
+                    if i_subtask == nb_max_subtasks - 1
+                    else start_lb,  # only last subtask must satisfy end lower bound
+                    start_ub
+                    if i_subtask == 0
+                    else end_ub,  # only first subtask must satisfy start upper bound
+                    end_ub,
                 )
-                for task in self.tasks_list
+                for i_subtask in range(nb_max_subtasks)
             }
+            subproblem = PrecedenceSchedulingTimeWindowImplProblem(
+                horizon=end_ub,
+                min_max_duration={
+                    i_subtask: (
+                        self.get_min_duration_subtask(
+                            task=task,
+                            i_subtask=i_subtask,
+                            absent_subtask_as_zero_duration=absent_subtask_as_zero_duration,
+                        ),
+                        self.get_max_duration_subtask(task=task, i_subtask=i_subtask),
+                    )
+                    for i_subtask in range(nb_max_subtasks)
+                },
+                successors={
+                    i_subtask: {i_subtask + 1}
+                    if i_subtask < nb_max_subtasks - 1
+                    else set()
+                    for i_subtask in range(nb_max_subtasks)
+                },
+                optional_tasks={i_subtask for i_subtask in range(1, nb_max_subtasks)},
+                time_windows=subtasks_time_windows,
+            )
+            if use_cpm_for_subtask_bounds:
+                cpm = Cpm(problem=subproblem)
+                cpm.compute_task_bounds()
+                task_subtasks_bounds: dict[int, tuple[int, int, int, int]] = (
+                    cpm.get_task_bounds()
+                )
+            else:
+                task_subtasks_bounds = subproblem.compute_tighter_task_bounds()
+            subtasks_bounds[task] = [
+                task_subtasks_bounds[i_subtask] for i_subtask in range(nb_max_subtasks)
+            ]
+        return subtasks_bounds
 
     def get_consolidated_time_lags(
         self,
@@ -765,9 +869,8 @@ class GenericSchedulingSolution(
         Task, CumulativeResource, UnaryResource, UnaryResource
     ],
     NonRenewableResourceSolution[Task, NonRenewableResource, UnaryResource],
-    PrecedenceSchedulingSolution[Task],
+    PrecedenceSchedulingTimeWindowSolution[Task],
     TimelagSolution[Task],
-    TimewindowSolution[Task],
     NoOverlapSolution[Task],
     AlternativeSchedulingSolution[Task],
     Generic[

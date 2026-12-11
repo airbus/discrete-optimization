@@ -12,24 +12,14 @@ from typing import TYPE_CHECKING, Any, Generic, Optional
 
 import networkx as nx
 
-from discrete_optimization.generic_tasks_tools.allocation import UnaryResource
 from discrete_optimization.generic_tasks_tools.base import Task
-from discrete_optimization.generic_tasks_tools.cumulative_resource import (
-    CumulativeResource,
-)
 from discrete_optimization.generic_tasks_tools.enums import StartOrEnd
-from discrete_optimization.generic_tasks_tools.non_renewable_resource import (
-    NonRenewableResource,
-)
-from discrete_optimization.generic_tasks_tools.skill import (
-    NonSkillCumulativeResource,
-    Skill,
+from discrete_optimization.generic_tasks_tools.precedence_scheduling_with_timewindow import (
+    PrecedenceSchedulingTimeWindowProblem,
 )
 
 if TYPE_CHECKING:  # avoid circular imports due to annotations
-    from discrete_optimization.generic_tasks_tools.generic_scheduling import (
-        GenericSchedulingProblem,
-    )
+    pass
 
 logger = logging.getLogger(__name__)
 
@@ -42,11 +32,12 @@ class Taskbounds:
     end_upper_bound: Optional[int] = None
 
 
-class Cpm(Generic[Task, UnaryResource, CumulativeResource, NonRenewableResource]):
+class Cpm(Generic[Task]):
     """Propagator of bounds trough precedence graph according to minimum duration of each task.
 
     For that we use:
-    - multimode-scheduling: we know all possible durations
+    - scheduling: we know minimum duration of each task
+    - timewindow: we have initial bounds on start/end of each task
     - precedence: we use the precedence constraints
 
     We first do a forward pass on all tasks in precedence graph for lower bounds and then a backward pass for upper bounds.
@@ -66,9 +57,7 @@ class Cpm(Generic[Task, UnaryResource, CumulativeResource, NonRenewableResource]
 
     def __init__(
         self,
-        problem: GenericSchedulingProblem[
-            Task, UnaryResource, Skill, NonSkillCumulativeResource, NonRenewableResource
-        ],
+        problem: PrecedenceSchedulingTimeWindowProblem[Task],
         horizon: Optional[int] = None,
     ):
         self.problem = problem
@@ -251,19 +240,15 @@ class Cpm(Generic[Task, UnaryResource, CumulativeResource, NonRenewableResource]
             time = max(
                 time,
                 self.problem.get_task_start_or_end_tighter_lower_bound(
-                    task=node, start_or_end=StartOrEnd.START, use_cpm=False
+                    task=node, start_or_end=StartOrEnd.START
                 ),
             )
             self.map_node[node].start_lower_bound = time
-            min_duration = min(
-                self.problem.get_task_mode_duration(task=node, mode=mode)
-                for mode in self.problem.get_task_modes(task=node)
-            )
             # end lower bound : best of start lower bound + min duration and problem bound
             self.map_node[node].end_lower_bound = max(
-                time + min_duration,
+                time + self.problem.get_min_duration(task=node),
                 self.problem.get_task_start_or_end_tighter_lower_bound(
-                    task=node, start_or_end=StartOrEnd.END, use_cpm=False
+                    task=node, start_or_end=StartOrEnd.END
                 ),
             )
             done.add(node)
@@ -304,19 +289,15 @@ class Cpm(Generic[Task, UnaryResource, CumulativeResource, NonRenewableResource]
             eub = min(
                 -time,
                 self.problem.get_task_start_or_end_tighter_upper_bound(
-                    task=node, start_or_end=StartOrEnd.END, use_cpm=False
+                    task=node, start_or_end=StartOrEnd.END
                 ),
             )
             self.map_node[node].end_upper_bound = eub
-            min_duration = min(
-                self.problem.get_task_mode_duration(task=node, mode=mode)
-                for mode in self.problem.get_task_modes(task=node)
-            )
             # start upper bound: best of end upper bound - min_duration and problem bound
             self.map_node[node].start_upper_bound = min(
-                eub - min_duration,
+                eub - self.problem.get_min_duration(task=node),
                 self.problem.get_task_start_or_end_tighter_upper_bound(
-                    task=node, start_or_end=StartOrEnd.START, use_cpm=False
+                    task=node, start_or_end=StartOrEnd.START
                 ),
             )
             done.add(node)

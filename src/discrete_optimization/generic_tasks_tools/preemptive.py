@@ -69,6 +69,18 @@ class SchedulingPreemptiveProblem(SchedulingProblem[Task]):
             ),
         )
 
+    def get_max_duration(self, task: Task) -> int:
+        """Get max duration of a task.
+
+        In case of preemption, as it takes into account potential breaks,
+        it is equal to horizon - min_start
+
+        """
+        if self.is_preemptible(task):
+            return self.get_makespan_upper_bound()
+        else:
+            return super().get_max_duration(task)
+
     def has_preemptible_tasks(self) -> bool:
         """The problem has any preemptible task."""
         return any(self.is_preemptible(task) for task in self.tasks_list)
