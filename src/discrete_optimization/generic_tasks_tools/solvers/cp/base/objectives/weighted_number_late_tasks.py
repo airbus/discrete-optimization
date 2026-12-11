@@ -3,13 +3,23 @@
 #  LICENSE file in the root directory of this source tree.
 from typing import Generic
 
+from discrete_optimization.generic_tasks_tools.allocation import UnaryResource
+from discrete_optimization.generic_tasks_tools.base import Task
 from discrete_optimization.generic_tasks_tools.entities import VariableBatchEntity
 from discrete_optimization.generic_tasks_tools.enums import StartOrEnd
+from discrete_optimization.generic_tasks_tools.exclusions import ExclusionResource
+from discrete_optimization.generic_tasks_tools.non_renewable_resource import (
+    NonRenewableResource,
+)
 from discrete_optimization.generic_tasks_tools.objectives.weighted_number_late_tasks import (
     WeightedNumberLateComputer,
     WeightedNumberLateTasksInBatchComputer,
 )
 from discrete_optimization.generic_tasks_tools.scheduling import Task
+from discrete_optimization.generic_tasks_tools.skill import (
+    NonSkillCumulativeResource,
+    Skill,
+)
 from discrete_optimization.generic_tasks_tools.solvers.cp.base.objectives.objective_modeler import (
     ObjectiveModelerCp,
 )
@@ -19,7 +29,16 @@ from discrete_optimization.generic_tasks_tools.solvers.cp.base.typing import (
 )
 
 
-class WeightedNumberLateModelerCp(ObjectiveModelerCp, Generic[Task]):
+class WeightedNumberLateModelerCp(
+    ObjectiveModelerCp[
+        Task,
+        UnaryResource,
+        Skill,
+        NonSkillCumulativeResource,
+        NonRenewableResource,
+        ExclusionResource,
+    ]
+):
     """
     CP modeler for weighted late tasks.
     """

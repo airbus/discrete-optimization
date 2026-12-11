@@ -29,7 +29,12 @@ if TYPE_CHECKING:
 
 class ObjectiveModelerCp(
     Generic[
-        Task, UnaryResource, Skill, NonSkillCumulativeResource, NonRenewableResource
+        Task,
+        UnaryResource,
+        Skill,
+        NonSkillCumulativeResource,
+        NonRenewableResource,
+        ExclusionResource,
     ],
     ABC,
 ):

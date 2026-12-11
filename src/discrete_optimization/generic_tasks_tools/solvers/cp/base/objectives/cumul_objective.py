@@ -10,6 +10,7 @@ from discrete_optimization.generic_tasks_tools.allocation import (
     AllocationProblem,
     UnaryResource,
 )
+from discrete_optimization.generic_tasks_tools.base import Task
 from discrete_optimization.generic_tasks_tools.exclusions import ExclusionResource
 from discrete_optimization.generic_tasks_tools.generic_scheduling import (
     GenericSchedulingProblem,
@@ -340,8 +341,24 @@ class CumulativeObjective:
             raise NotImplementedError(f"Method {modelisation_dispersion} unknown")
 
 
-class CumulCostModelerCp(ObjectiveModelerCp):
-    objective_computer: CumulCostComputer
+class CumulCostModelerCp(
+    ObjectiveModelerCp[
+        Task,
+        UnaryResource,
+        Skill,
+        NonSkillCumulativeResource,
+        NonRenewableResource,
+        ExclusionResource,
+    ]
+):
+    objective_computer: CumulCostComputer[
+        Task,
+        UnaryResource,
+        Skill,
+        NonSkillCumulativeResource,
+        NonRenewableResource,
+        ExclusionResource,
+    ]
 
     def __init__(
         self,

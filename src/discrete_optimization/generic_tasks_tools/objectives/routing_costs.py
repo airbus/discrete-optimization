@@ -18,7 +18,7 @@ from discrete_optimization.generic_tasks_tools.scheduling import (
 
 
 class RoutingCostComputer(ObjectiveComputer[Task]):
-    problem: RoutingProblem
+    problem: RoutingProblem[Task]
 
     def __init__(
         self,
