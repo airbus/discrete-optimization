@@ -85,9 +85,6 @@ class CalendarResourceGenericCpSolver(
         self, resource: Resource
     ) -> list[tuple[IntervalVar, LinearExpr]]:
         if self.problem.is_cumulative_resource(resource):
-            _, remove = self.get_individual_task_consumption_resource_to_be_included(
-                resource
-            )
             if (
                 self.avoid_interval_optional_for_cumulative_resources
                 or self.problem.has_any_cumulative_consumption_dependent()
@@ -127,9 +124,14 @@ class CalendarResourceGenericCpSolver(
         self, resource: Resource, apply_remove: bool = True
     ) -> list[tuple[IntervalVar, LinearExpr]]:
         if self.problem.is_cumulative_resource(resource):
-            _, remove = self.get_individual_task_consumption_resource_to_be_included(
-                resource
-            )
+            if apply_remove:
+                _, remove = (
+                    self.get_individual_task_consumption_resource_to_be_included(
+                        resource
+                    )
+                )
+            else:
+                remove = set()
             if (
                 self.avoid_interval_optional_for_cumulative_resources
                 or self.problem.has_any_cumulative_consumption_dependent()

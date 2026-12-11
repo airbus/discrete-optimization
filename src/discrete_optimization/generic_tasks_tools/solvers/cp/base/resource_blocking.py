@@ -27,6 +27,7 @@ from discrete_optimization.generic_tasks_tools.solvers.cp.base.entity import (
 from discrete_optimization.generic_tasks_tools.solvers.cp.base.typing import (
     CpVar,
     IntervalVar,
+    LinearExpr,
 )
 
 
@@ -311,7 +312,7 @@ class ResourceBlockingCpSolver(
 
     def get_individual_task_consumption_resource_to_be_included(
         self, resource: CumulativeResource
-    ):
+    ) -> tuple[list[tuple[IntervalVar, LinearExpr]], set[Task]]:
         # return tasks that should be included in resource constraint
         # I.e not covered by span constraints
         task_conso = {}
