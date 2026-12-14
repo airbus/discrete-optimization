@@ -64,6 +64,9 @@ ExclusionResource = Hashable
 AnyResource = NonRenewableResource | Resource
 UnaryAvailabilityIntervals = list[tuple[int, int]]  # start, end
 AvailabilityIntervals = list[tuple[int, int, int]]  # start, end, value
+TimeWindows = tuple[
+    int | None, int | None, int | None, int | None
+]  # start_lb, end_lb, start_ub, end_ub
 
 
 @dataclass
@@ -201,9 +204,10 @@ class GenericSchedulingImplProblem(
     unary_resources_skills: dict[UnaryResource, dict[Skill, int]] = field(
         default_factory=dict
     )
-    unary_resources_availabilities: dict[UnaryResource, UnaryAvailabilityIntervals] = (
-        field(default_factory=dict)
-    )
+    unary_resources_availabilities: dict[
+        UnaryResource,
+        UnaryAvailabilityIntervals,
+    ] = field(default_factory=dict)
     unary_resources_task_compatibility: dict[Task, set[UnaryResource]] = field(
         default_factory=dict
     )
@@ -217,9 +221,7 @@ class GenericSchedulingImplProblem(
     non_renewable_resources: dict[NonRenewableResource, int] = field(
         default_factory=dict
     )
-    time_windows: dict[Task, tuple[int | None, int | None, int | None, int | None]] = (
-        field(default_factory=dict)
-    )
+    time_windows: dict[Task, TimeWindows] = field(default_factory=dict)
     start_to_start_min_time_lags: list[tuple[Task, Task, int]] = field(
         default_factory=list
     )
@@ -260,9 +262,10 @@ class GenericSchedulingImplProblem(
     exclusion_resource_consumptions: dict[
         Task, dict[int, dict[ExclusionResource, int]]
     ] = field(default_factory=dict)
-    exclusion_resource_boolean: dict[Task, dict[int, dict[ExclusionResource, bool]]] = (
-        field(default_factory=dict)
-    )
+    exclusion_resource_boolean: dict[
+        Task,
+        dict[int, dict[ExclusionResource, bool]],
+    ] = field(default_factory=dict)
     # Specify custom constraint on presence of tasks
     linear_cstrs_presence_tasks: list[
         tuple[list[tuple[Task, int]], int | None, int | None]
