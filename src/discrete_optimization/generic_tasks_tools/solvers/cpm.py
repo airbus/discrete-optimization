@@ -267,13 +267,25 @@ class Cpm(Generic[Task, UnaryResource, CumulativeResource, NonRenewableResource]
                 ),
             )
             done.add(node)
+
             next_nodes = self.immediate_successors[node]
             for next_node in next_nodes:
                 if all(node in done for node in self.immediate_predecessors[next_node]):
-                    next_node_start_lower_bound = max(
-                        self.map_node[node].end_lower_bound
-                        for node in self.immediate_predecessors[next_node]
+                    # keep only mandatory tasks to compute queue time
+                    # (thus take all predecessors to handle the case where immediate predecessors are all optional)
+                    mandatory_predecessors = tuple(
+                        pred_node
+                        for pred_node in self.predecessors[next_node]
+                        if not self.problem.is_optional(pred_node)
                     )
+                    if len(mandatory_predecessors) > 0:
+                        next_node_start_lower_bound = max(
+                            self.map_node[node].end_lower_bound
+                            for node in mandatory_predecessors
+                        )
+                    else:
+                        # no mandatory ancestors: start lower bound = 0
+                        next_node_start_lower_bound = 0
                     heappush(
                         queue,
                         (next_node_start_lower_bound, self.node_to_index[next_node]),
@@ -312,10 +324,22 @@ class Cpm(Generic[Task, UnaryResource, CumulativeResource, NonRenewableResource]
             next_nodes = self.immediate_predecessors[node]
             for next_node in next_nodes:
                 if all(node in done for node in self.immediate_successors[next_node]):
-                    next_node_end_upper_bound = min(
-                        self.map_node[n].start_upper_bound
-                        for n in self.immediate_successors[next_node]
+                    # keep only mandatory tasks to compute queue time
+                    # (thus take all successors to handle the case where immediate successors are all optional)
+                    mandatory_successors = tuple(
+                        succ_node
+                        for succ_node in self.successors[next_node]
+                        if not self.problem.is_optional(succ_node)
                     )
+                    if len(mandatory_successors) > 0:
+                        next_node_end_upper_bound = min(
+                            self.map_node[succ_node].start_upper_bound
+                            for succ_node in mandatory_successors
+                        )
+                    else:
+                        # no mandatory descendants: end upper bound = horizon
+                        next_node_end_upper_bound = self.horizon
+
                     heappush(
                         queue,
                         (-next_node_end_upper_bound, self.node_to_index[next_node]),

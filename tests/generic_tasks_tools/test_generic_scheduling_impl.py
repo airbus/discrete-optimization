@@ -584,6 +584,21 @@ def test_task_bounds_cpm(problem_wo_skills):
     }
 
 
+def test_task_bounds_cpm_with_optional_tasks(problem_wo_skills):
+    problem_wo_skills.optional_tasks = {"task-1"}
+    problem_wo_skills.update_problem()
+    assert problem_wo_skills.compute_tighter_task_bounds(horizon=8, use_cpm=True) == {
+        "task-1": (0, 1, 3, 4),
+        "task-2": (0, 4, 4, 8),
+    }
+    problem_wo_skills.optional_tasks = {"task-2"}
+    problem_wo_skills.update_problem()
+    assert problem_wo_skills.compute_tighter_task_bounds(horizon=8, use_cpm=True) == {
+        "task-1": (0, 1, 7, 8),
+        "task-2": (1, 5, 4, 8),
+    }
+
+
 def test_no_overlap(problem_no_overlap, caplog):
     problem = problem_no_overlap
     # nok no overlap
