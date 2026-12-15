@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, Iterable, Optional
 
 from discrete_optimization.generic_tools.callbacks.callback import Callback
 from discrete_optimization.generic_tools.do_problem import (
@@ -14,7 +14,11 @@ from discrete_optimization.generic_tools.do_problem import (
     Problem,
     Solution,
 )
-from discrete_optimization.generic_tools.do_solver import SolverDO, WarmstartMixin
+from discrete_optimization.generic_tools.do_solver import (
+    SolverDO,
+    WarmstartFromPreviousRunMixin,
+    WarmstartMixin,
+)
 from discrete_optimization.generic_tools.hyperparameters.hyperparameter import SubBrick
 from discrete_optimization.generic_tools.result_storage.result_storage import (
     ResultStorage,
@@ -24,7 +28,7 @@ from discrete_optimization.generic_tools.transformation.problem_transformation i
 )
 
 
-class TransformationSolver(SolverDO, WarmstartMixin):
+class TransformationSolver(SolverDO, WarmstartMixin, WarmstartFromPreviousRunMixin):
     """Solver that applies problem transformation before solving.
 
     This wrapper:
@@ -67,6 +71,11 @@ class TransformationSolver(SolverDO, WarmstartMixin):
     Future enhancement will back-transform solutions for callbacks.
 
     """
+
+    def was_previously_run(self) -> bool:
+        if isinstance(self.wrapped_solver, WarmstartFromPreviousRunMixin):
+            return self.wrapped_solver.was_previously_run()
+        return False
 
     transformation: ProblemTransformation
     source_problem: Problem
@@ -230,6 +239,25 @@ class TransformationSolver(SolverDO, WarmstartMixin):
             )
 
         self.wrapped_solver.set_warm_start(target_solution)
+
+    def set_lexico_objective(self, obj: str) -> None:
+        return self.wrapped_solver.set_lexico_objective(obj)
+
+    def add_lexico_constraint(self, obj: str, value: float) -> Iterable[Any]:
+        return self.wrapped_solver.add_lexico_constraint(obj, value)
+
+    def get_lexico_objectives_available(self) -> list[str]:
+        return self.wrapped_solver.get_lexico_objectives_available()
+
+    def get_lexico_objective_value(self, obj: str, res: ResultStorage) -> float:
+        return self.wrapped_solver.get_lexico_objective_value(obj, res)
+
+    def implements_lexico_api(self) -> bool:
+        return self.wrapped_solver.implements_lexico_api()
+
+    def set_warm_start_from_previous_run(self) -> None:
+        if isinstance(self.wrapped_solver, WarmstartFromPreviousRunMixin):
+            self.wrapped_solver.set_warm_start_from_previous_run()
 
     def __repr__(self) -> str:
         """String representation."""

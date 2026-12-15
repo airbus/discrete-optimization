@@ -659,6 +659,7 @@ class GenericSchedulingProblem(
                     variable.check_entity_precedence_constraints()
                     and variable.check_entity_time_lags()
                     and variable.check_entity_time_windows()
+                    and variable.check_no_overlap_set_entities()
                 )
             )
             # batching constraints

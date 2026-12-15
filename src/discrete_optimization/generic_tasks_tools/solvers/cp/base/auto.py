@@ -1014,6 +1014,7 @@ class GenericSchedulingAutoCpSolver(
                     for se2 in [StartOrEnd.START, StartOrEnd.END]
                     for mm in [MinOrMax.MIN, MinOrMax.MAX]
                 )
+                or len(self.problem.get_no_overlap_set_entities()) > 0
                 or len(self.problem.get_routing_entities()) > 0
                 or len(self.problem.get_ordered_routing_entities()) > 0
             ):

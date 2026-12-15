@@ -365,7 +365,7 @@ class CpSolver(SolverDO):
     def add_implication_bool_and(
         self, left_bool_expr: Any, right_bool_exprs: Sequence[Any]
     ) -> list[Any]:
-        """Add implication constraint left_bool_expr => exactly_one(right_bool_exprs)"""
+        """Add implication constraint left_bool_expr => and(right_bool_exprs)"""
         return self.add_implication(left_bool_expr, self.bool_and(right_bool_exprs))
 
     @abstractmethod

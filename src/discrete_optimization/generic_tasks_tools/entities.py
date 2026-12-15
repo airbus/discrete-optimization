@@ -26,6 +26,10 @@ from collections.abc import Hashable
 from dataclasses import dataclass
 from typing import Generic
 
+from discrete_optimization.generic_tasks_tools.allocation import (
+    MultiModeAllocationSolution,
+    UnaryResource,
+)
 from discrete_optimization.generic_tasks_tools.base import Task
 from discrete_optimization.generic_tasks_tools.batching import BatchingSolution
 from discrete_optimization.generic_tasks_tools.enums import AbsentValue, StartOrEnd
@@ -303,12 +307,12 @@ class TaskModeEntity(SchedulingEntity[Task]):
     task: Task
     mode: int
 
-    def get_start_time(self, solution: SchedulingSolution) -> int | AbsentValue.ABSENT:
+    def get_start_time(self, solution: SchedulingSolution) -> int | AbsentValue:
         if not self.is_active(solution):
             return AbsentValue.ABSENT
         return solution.get_start_time(self.task)
 
-    def get_end_time(self, solution: SchedulingSolution) -> int | AbsentValue.ABSENT:
+    def get_end_time(self, solution: SchedulingSolution) -> int | AbsentValue:
         if not self.is_active(solution):
             return AbsentValue.ABSENT
         return solution.get_end_time(self.task)
@@ -335,7 +339,74 @@ class TaskModeEntity(SchedulingEntity[Task]):
 
     @property
     def entity_id(self) -> Hashable:
-        return ("task_mode", self.task, self.mode)
+        return "task_mode", self.task, self.mode
+
+
+@dataclass(frozen=True)
+class TaskSubsetModeEntity(SchedulingEntity[Task]):
+    task: Task
+    subset_modes: set[int]
+
+    def get_start_time(self, solution: SchedulingSolution) -> int | AbsentValue:
+        if not self.is_active(solution):
+            return AbsentValue.ABSENT
+        return solution.get_start_time(self.task)
+
+    def get_end_time(self, solution: SchedulingSolution) -> int | AbsentValue:
+        if not self.is_active(solution):
+            return AbsentValue.ABSENT
+        return solution.get_end_time(self.task)
+
+    def is_active(self, solution: SchedulingSolution) -> bool:
+        """Check if the task is executed in the specified mode."""
+        from discrete_optimization.generic_tasks_tools.multimode import (
+            MultimodeSolution,
+        )
+
+        if not isinstance(solution, MultimodeSolution):
+            # Solution doesn't support modes
+            return False
+        try:
+            actual_mode = solution.get_mode(self.task)
+        except (KeyError, AttributeError):
+            # Task doesn't have mode information
+            return False
+        else:
+            return actual_mode in self.subset_modes and solution.is_present(self.task)
+
+    def get_tasks(self) -> frozenset[Task]:
+        return frozenset({self.task})
+
+    @property
+    def entity_id(self) -> Hashable:
+        return "task_subset_mode", self.task, self.subset_modes
+
+
+@dataclass(frozen=True)
+class TaskAllocatedEntity(SchedulingEntity[Task], Generic[Task, UnaryResource]):
+    task: Task
+    unary_resource: UnaryResource
+
+    def get_start_time(self, solution: SchedulingSolution) -> int | AbsentValue:
+        if not self.is_active(solution):
+            return AbsentValue.ABSENT
+        return solution.get_start_time(self.task)
+
+    def get_end_time(self, solution: SchedulingSolution) -> int | AbsentValue:
+        if not self.is_active(solution):
+            return AbsentValue.ABSENT
+        return solution.get_end_time(self.task)
+
+    def is_active(self, solution: MultiModeAllocationSolution) -> bool:
+        if not solution.is_present(self.task):
+            return False
+        return solution.is_allocated(self.task, self.unary_resource)
+
+    def get_tasks(self) -> frozenset[Task]:
+        return frozenset({self.task})
+
+    def entity_id(self) -> Hashable:
+        return "task_allocated", self.task, self.unary_resource
 
 
 @dataclass(frozen=True)

@@ -247,6 +247,12 @@ class EntityConstraintsCpSolver(
                     else:
                         self.add_implication(is_active, time_var <= ub)
 
+    def create_no_overlap_set_entities_constraints(self) -> None:
+        for set_entities in self.problem.get_no_overlap_set_entities():
+            self.add_no_overlap(
+                [self.get_entity_interval(entity) for entity in set_entities]
+            )
+
     def create_entity_constraints(self) -> None:
         """Create all entity constraint intervals and constraints.
 
@@ -259,3 +265,4 @@ class EntityConstraintsCpSolver(
         self.create_entity_precedence_constraints()
         self.create_entity_time_lag_constraints()
         self.create_entity_time_window_constraints()
+        self.create_no_overlap_set_entities_constraints()

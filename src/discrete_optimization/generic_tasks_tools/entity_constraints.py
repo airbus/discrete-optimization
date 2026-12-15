@@ -258,6 +258,10 @@ class EntityConstraintsProblem(SchedulingProblem[Task]):
         """
         return None
 
+    @optional_override
+    def get_no_overlap_set_entities(self) -> list[set[SchedulingEntity[Task]]]:
+        return []
+
 
 class EntityConstraintsSolution(Generic[Task]):
     """Mixin for solutions to problems with entity constraints.
@@ -428,4 +432,21 @@ class EntityConstraintsSolution(Generic[Task]):
                         )
                         return False
 
+        return True
+
+    def check_no_overlap_set_entities(self) -> bool:
+        for set_entity in self.problem.get_no_overlap_set_entities():
+            starts_ends = sorted(
+                [
+                    (entity.get_start_time(self), entity.get_end_time(self))
+                    for entity in set_entity
+                    if entity.is_active(self)
+                ]
+            )
+            if len(starts_ends) <= 1:
+                continue
+            for j in range(1, len(starts_ends)):
+                if starts_ends[j][0] < starts_ends[j - 1][1]:
+                    logger.info(f"Overlap between two entities")
+                    return False
         return True
