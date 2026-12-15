@@ -298,6 +298,7 @@ class GenericSchedulingImplProblem(
     entity_time_window_bounds: dict[
         tuple[SchedulingEntity, StartOrEnd], tuple[int | None, int | None]
     ] = field(default_factory=dict)
+    no_overlap_sets_entities: list[set[SchedulingEntity]] = field(default_factory=list)
     # Batching: variable batch assignment with capacity, compatibility, setup constraints
     batch_entities: list = field(default_factory=list)  # list[VariableBatchEntity]
     task_to_batch_assignment: dict[Task, Hashable] = field(default_factory=dict)
@@ -648,6 +649,10 @@ class GenericSchedulingImplProblem(
         if bounds is None:
             return None
         return bounds[1]  # upper bound
+
+    @optional_override_implem
+    def get_no_overlap_set_entities(self) -> list[set[SchedulingEntity[Task]]]:
+        return self.no_overlap_sets_entities
 
     # Batching implementation
     @optional_override_implem

@@ -10,8 +10,10 @@ from discrete_optimization.generic_tasks_tools.entities import (
     ModuloTwoEntity,
     MultiplyTaskEntity,
     SchedulingEntity,
+    TaskAllocatedEntity,
     TaskEntity,
     TaskModeEntity,
+    TaskSubsetModeEntity,
     VariableBatchEntity,
 )
 from discrete_optimization.generic_tasks_tools.enums import StartOrEnd, UndefinedData
@@ -73,6 +75,11 @@ class EntityIntervalsMixin(
         self._intervals_entity = {}
         self._entity_active = {}
 
+    def get_entity_interval(self, entity: SchedulingEntity):
+        if entity not in self._starts_entity:
+            self.define_start_and_end_var_and_constraint(entity)
+        return self._intervals_entity[entity]
+
     def get_entity_start_or_end_variable(
         self, entity: SchedulingEntity, start_or_end: StartOrEnd
     ) -> LinearExpr:
@@ -110,7 +117,7 @@ class EntityIntervalsMixin(
     # =====================================================================
     def get_lb_ub_entity(self, entity: SchedulingEntity) -> tuple[int, int, int, int]:
         """Return lbstart, ubstart, lbend, ubend for an entity."""
-        if isinstance(entity, (TaskEntity, TaskModeEntity)):
+        if isinstance(entity, (TaskEntity, TaskModeEntity, TaskSubsetModeEntity)):
             lbs = self.problem.get_task_start_or_end_lower_bound(
                 entity.task, StartOrEnd.START
             )
@@ -270,6 +277,25 @@ class EntityIntervalsMixin(
                             task=entity.task, mode=entity.mode
                         )
                     )
+                case TaskSubsetModeEntity():
+                    self._entity_active[entity] = self.create_bool_var(
+                        name=f"is_active_{entity.entity_id}"
+                    )
+                    self.add_max_equality(
+                        self._entity_active[entity],
+                        [
+                            self.get_task_mode_is_present_variable(
+                                task=entity.task, mode=mode
+                            )
+                            for mode in entity.subset_modes
+                        ],
+                    )
+                case TaskAllocatedEntity():
+                    self._entity_active[entity] = (
+                        self.get_task_unary_resource_is_present_variable(
+                            task=entity.task, unary_resource=entity.unary_resource
+                        )
+                    )
                 case CompositeEntity():
                     is_active_subentity_list = [
                         is_active_subentity
@@ -338,6 +364,10 @@ class EntityIntervalsMixin(
                 self.create_group_entity_interval(entity)
             case TaskModeEntity():
                 self.create_task_entity_interval(entity)
+            case TaskSubsetModeEntity():
+                self.create_task_entity_interval(entity)
+            case TaskAllocatedEntity():
+                self.create_task_entity_interval(entity)
             case CompositeEntity():
                 self.create_composite_entity_interval(entity)
             case ConstantDurationEntity():
@@ -363,7 +393,10 @@ class EntityIntervalsMixin(
         )
 
     def create_task_entity_interval(
-        self, entity: TaskEntity[Task] | TaskModeEntity[Task]
+        self,
+        entity: TaskEntity[Task]
+        | TaskModeEntity[Task]
+        | TaskSubsetModeEntity[TaskSubsetModeEntity],
     ):
         """Create interval for TaskEntity or TaskModeEntity."""
         task = entity.task
