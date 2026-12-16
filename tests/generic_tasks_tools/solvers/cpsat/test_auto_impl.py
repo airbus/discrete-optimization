@@ -18,6 +18,7 @@ from discrete_optimization.generic_tasks_tools.entities import (
     ConstantDurationEntity,
     GroupEntity,
     TaskEntity,
+    TaskSubsetModeEntity,
 )
 from discrete_optimization.generic_tasks_tools.generic_scheduling_impl import (
     GenericSchedulingImplProblem,
@@ -1952,3 +1953,166 @@ def test_mode_constraints_unary_implication():
 
     print(f"task-1 mode: {mode_1}, task-2 mode: {mode_2}, task-3 mode: {mode_3}")
     print(f"All match required modes: {all_match}")
+
+
+def test_no_overlap_group_entities():
+    """Test no_overlap_sets_entities with GroupEntity.
+
+    Scenario: 2 product lines (groups of tasks) must not overlap in time
+    because they share a physical space that cannot be used simultaneously.
+
+    group_1 = {task_A (dur=3), task_B (dur=2)}  → min span = 3 (tasks run in parallel)
+    group_2 = {task_C (dur=4), task_D (dur=2)}  → min span = 4
+
+    No-overlap means one group must finish before the other starts.
+    Minimum makespan = 3 + 4 = 7.
+    """
+    group_1 = GroupEntity(frozenset({"task_A", "task_B"}), group_id="line_1")
+    group_2 = GroupEntity(frozenset({"task_C", "task_D"}), group_id="line_2")
+
+    problem = GenericSchedulingImplProblem(
+        horizon=20,
+        durations_per_mode={
+            "task_A": {0: 3},
+            "task_B": {0: 2},
+            "task_C": {0: 4},
+            "task_D": {0: 2},
+        },
+        no_overlap_sets_entities=[{group_1, group_2}],
+        list_objective_computer=[MakespanObjectiveComputer()],
+    )
+
+    solver = GenericSchedulingAutoCpSatImplSolver(
+        problem=problem,
+        params_objective_function=ParamsObjectiveFunction(
+            ObjectiveHandling.SINGLE,
+            objectives=[Objective.MAKESPAN],
+            weights=[1],
+            sense_function=ModeOptim.MINIMIZATION,
+        ),
+    )
+    result = solver.solve(parameters_cp=ParametersCp.default())
+    sol: GenericSchedulingImplSolution = result.get_best_solution()
+
+    assert problem.satisfy(sol)
+    kpi = problem.evaluate(sol)
+
+    # Optimal: group_1 min-span=3 then group_2 min-span=4 (or reversed) → makespan=7
+    assert kpi[Objective.MAKESPAN] == 7
+
+    # Verify the group spans do not overlap
+    g1_start = group_1.get_start_time(sol)
+    g1_end = group_1.get_end_time(sol)
+    g2_start = group_2.get_start_time(sol)
+    g2_end = group_2.get_end_time(sol)
+    assert g1_end <= g2_start or g2_end <= g1_start, (
+        f"Group spans overlap: group_1=[{g1_start},{g1_end}), group_2=[{g2_start},{g2_end})"
+    )
+
+    # Verify that an overlapping solution is correctly rejected by satisfy()
+    bad_sol = GenericSchedulingImplSolution(
+        problem=problem,
+        raw_sol=RawSolution(
+            task_variables={
+                # Both groups start at t=0 → overlap
+                "task_A": TaskVariable(start=0, end=3, mode=0),
+                "task_B": TaskVariable(start=0, end=2, mode=0),
+                "task_C": TaskVariable(start=0, end=4, mode=0),
+                "task_D": TaskVariable(start=0, end=2, mode=0),
+            }
+        ),
+    )
+    assert not problem.satisfy(bad_sol), (
+        "Solution with overlapping group spans should be rejected"
+    )
+
+
+def test_no_overlap_subset_mode_entities():
+    """Test no_overlap_sets_entities with TaskSubsetModeEntity.
+
+    Scenario: 2 jobs can run in mode 0 (fast, shared tool) or mode 1 (slow, no sharing).
+    When both use the shared tool (mode 0), they cannot overlap.
+
+    Durations: mode 0 = 2, mode 1 = 5
+    - Both mode 0 → serialized: max_end = 2 + 2 = 4
+    - Both mode 1 → parallel:   max_end = 5     (no entity constraint)
+    - Mixed        → max_end = max(2, 5) = 5
+
+    Optimal for minimizing makespan: both in mode 0, makespan = 4.
+
+    TaskSubsetModeEntity is only "active" for a job when it is in mode 0,
+    so the no-overlap constraint only fires for mode-0 jobs.
+    """
+    # frozenset is required so that the entity_id (which includes subset_modes)
+    # is hashable and the entity can live inside a set[SchedulingEntity]
+    job_0_fast = TaskSubsetModeEntity(task="job_0", subset_modes=frozenset({0}))
+    job_1_fast = TaskSubsetModeEntity(task="job_1", subset_modes=frozenset({0}))
+
+    problem = GenericSchedulingImplProblem(
+        horizon=20,
+        durations_per_mode={
+            "job_0": {0: 2, 1: 5},
+            "job_1": {0: 2, 1: 5},
+        },
+        no_overlap_sets_entities=[{job_0_fast, job_1_fast}],
+        list_objective_computer=[MakespanObjectiveComputer()],
+    )
+
+    solver = GenericSchedulingAutoCpSatImplSolver(
+        problem=problem,
+        params_objective_function=ParamsObjectiveFunction(
+            ObjectiveHandling.SINGLE,
+            objectives=[Objective.MAKESPAN],
+            weights=[1],
+            sense_function=ModeOptim.MINIMIZATION,
+        ),
+    )
+    result = solver.solve(parameters_cp=ParametersCp.default())
+    sol: GenericSchedulingImplSolution = result.get_best_solution()
+
+    assert problem.satisfy(sol)
+    kpi = problem.evaluate(sol)
+
+    # Optimal: both jobs in mode 0, serialized → makespan = 4
+    assert kpi[Objective.MAKESPAN] == 4
+    assert sol.get_mode("job_0") == 0
+    assert sol.get_mode("job_1") == 0
+
+    # Verify mode-0 jobs do not overlap
+    s0, e0 = sol.get_start_time("job_0"), sol.get_end_time("job_0")
+    s1, e1 = sol.get_start_time("job_1"), sol.get_end_time("job_1")
+    assert e0 <= s1 or e1 <= s0, (
+        f"Mode-0 jobs overlap: job_0=[{s0},{e0}), job_1=[{s1},{e1})"
+    )
+
+    # Verify that an overlapping mode-0 solution is correctly rejected
+    bad_sol = GenericSchedulingImplSolution(
+        problem=problem,
+        raw_sol=RawSolution(
+            task_variables={
+                # Both in mode 0 and both start at t=0 → entity no-overlap violated
+                "job_0": TaskVariable(start=0, end=2, mode=0),
+                "job_1": TaskVariable(start=0, end=2, mode=0),
+            }
+        ),
+    )
+    assert not problem.satisfy(bad_sol), (
+        "Overlapping mode-0 jobs should be rejected by no_overlap_sets_entities check"
+    )
+
+    # A solution where job_1 is in mode 1 (entity inactive) and overlaps with
+    # job_0 (mode 0) should be VALID — the constraint only applies to mode-0 entities
+    sol_mixed_valid = GenericSchedulingImplSolution(
+        problem=problem,
+        raw_sol=RawSolution(
+            task_variables={
+                "job_0": TaskVariable(start=0, end=2, mode=0),
+                "job_1": TaskVariable(
+                    start=0, end=5, mode=1
+                ),  # mode 1: not constrained
+            }
+        ),
+    )
+    assert problem.satisfy(sol_mixed_valid), (
+        "Mode-1 job overlapping with mode-0 job should be allowed"
+    )

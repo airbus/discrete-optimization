@@ -117,7 +117,10 @@ class EntityIntervalsMixin(
     # =====================================================================
     def get_lb_ub_entity(self, entity: SchedulingEntity) -> tuple[int, int, int, int]:
         """Return lbstart, ubstart, lbend, ubend for an entity."""
-        if isinstance(entity, (TaskEntity, TaskModeEntity, TaskSubsetModeEntity)):
+        if isinstance(
+            entity,
+            (TaskEntity, TaskModeEntity, TaskSubsetModeEntity, TaskAllocatedEntity),
+        ):
             lbs = self.problem.get_task_start_or_end_lower_bound(
                 entity.task, StartOrEnd.START
             )
@@ -315,7 +318,10 @@ class EntityIntervalsMixin(
                     if len(is_active_subentity_list) > 0:
                         # active if at least one subentity is active
                         var = self.create_bool_var(name=f"is_active_{entity.entity_id}")
-                        self.add_max_equality(var, is_active_subentity_list)
+                        if entity.has_to_be_all_present:
+                            self.add_min_equality(var, is_active_subentity_list)
+                        else:
+                            self.add_max_equality(var, is_active_subentity_list)
                         self._entity_active[entity] = var
                     else:
                         self._entity_active[entity] = 1
