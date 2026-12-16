@@ -641,3 +641,403 @@ def test_multiplication_entity():
     assert modulo_entity_1_end.is_active(solution)
     assert modulo_entity_1_end.get_start_time(solution) == 65
     assert modulo_entity_1_end.get_end_time(solution) == 68
+
+
+# === TaskSubsetModeEntity Tests ===
+
+
+from discrete_optimization.generic_tasks_tools.entities import (
+    DummyEntity,
+    ModuloTwoEntity,
+    TaskAllocatedEntity,
+    TaskSubsetModeEntity,
+    VariableBatchEntity,
+)
+
+
+def test_task_subset_mode_entity_active():
+    """TaskSubsetModeEntity is active when task mode is in the subset."""
+    task = MockTask(1)
+    entity = TaskSubsetModeEntity(task=task, subset_modes={1, 2, 3})
+
+    solution = MockMultimodeSolution({task: (10, 20)}, task_modes={task: 2})
+
+    assert entity.is_active(solution)
+    assert entity.get_start_time(solution) == 10
+    assert entity.get_end_time(solution) == 20
+    assert entity.get_tasks() == frozenset({task})
+    assert entity.entity_id == ("task_subset_mode", task, {1, 2, 3})
+
+
+def test_task_subset_mode_entity_inactive_wrong_mode():
+    """TaskSubsetModeEntity is inactive when task mode is not in the subset."""
+    task = MockTask(1)
+    entity = TaskSubsetModeEntity(task=task, subset_modes={2, 3})
+
+    solution = MockMultimodeSolution({task: (10, 20)}, task_modes={task: 1})
+
+    assert not entity.is_active(solution)
+    assert entity.get_start_time(solution) is AbsentValue.ABSENT
+    assert entity.get_end_time(solution) is AbsentValue.ABSENT
+
+
+def test_task_subset_mode_entity_inactive_no_mode_support():
+    """TaskSubsetModeEntity is inactive when solution has no mode support."""
+    task = MockTask(1)
+    entity = TaskSubsetModeEntity(task=task, subset_modes={1, 2})
+
+    solution = MockSchedulingSolution({task: (10, 20)})
+
+    assert not entity.is_active(solution)
+
+
+def test_task_subset_mode_entity_single_mode_subset():
+    """TaskSubsetModeEntity with a single mode behaves like TaskModeEntity."""
+    task = MockTask(1)
+    entity = TaskSubsetModeEntity(task=task, subset_modes={3})
+
+    solution_match = MockMultimodeSolution({task: (5, 15)}, task_modes={task: 3})
+    solution_no_match = MockMultimodeSolution({task: (5, 15)}, task_modes={task: 1})
+
+    assert entity.is_active(solution_match)
+    assert entity.get_start_time(solution_match) == 5
+    assert not entity.is_active(solution_no_match)
+
+
+# === TaskAllocatedEntity Tests ===
+
+
+class MockAllocationSolution(SchedulingSolution):
+    """Mock solution with allocation support (is_allocated)."""
+
+    def __init__(self, task_times, allocations):
+        """
+        Args:
+            task_times: dict mapping task -> (start, end)
+            allocations: set of (task, unary_resource) pairs that are allocated
+        """
+        self.task_times = task_times
+        self.allocations = allocations
+
+    def get_start_time(self, task):
+        return self.task_times[task][0]
+
+    def get_end_time(self, task):
+        return self.task_times[task][1]
+
+    def is_allocated(self, task, unary_resource):
+        return (task, unary_resource) in self.allocations
+
+    def copy(self):
+        return MockAllocationSolution(dict(self.task_times), set(self.allocations))
+
+
+def test_task_allocated_entity_active():
+    """TaskAllocatedEntity is active when the unary resource is allocated to task."""
+    task = MockTask(1)
+    worker = "worker_A"
+    entity = TaskAllocatedEntity(task=task, unary_resource=worker)
+
+    solution = MockAllocationSolution(
+        task_times={task: (10, 20)},
+        allocations={(task, worker)},
+    )
+
+    assert entity.is_active(solution)
+    assert entity.get_start_time(solution) == 10
+    assert entity.get_end_time(solution) == 20
+    assert entity.get_tasks() == frozenset({task})
+
+
+def test_task_allocated_entity_inactive_not_allocated():
+    """TaskAllocatedEntity is inactive when the unary resource is not allocated."""
+    task = MockTask(1)
+    worker_a = "worker_A"
+    worker_b = "worker_B"
+    entity = TaskAllocatedEntity(task=task, unary_resource=worker_a)
+
+    solution = MockAllocationSolution(
+        task_times={task: (10, 20)},
+        allocations={(task, worker_b)},  # only worker_b allocated
+    )
+
+    assert not entity.is_active(solution)
+    assert entity.get_start_time(solution) is AbsentValue.ABSENT
+    assert entity.get_end_time(solution) is AbsentValue.ABSENT
+
+
+def test_task_allocated_entity_inactive_task_absent():
+    """TaskAllocatedEntity is inactive when the task itself is not present."""
+    task = MockTask(1)
+    worker = "worker_A"
+    entity = TaskAllocatedEntity(task=task, unary_resource=worker)
+
+    class AbsentTaskAllocationSolution(MockAllocationSolution):
+        def is_present(self, t):
+            return False
+
+    solution = AbsentTaskAllocationSolution(
+        task_times={task: (10, 20)},
+        allocations={(task, worker)},
+    )
+
+    assert not entity.is_active(solution)
+
+
+# === VariableBatchEntity Tests ===
+
+
+class MockBatchingSolution(SchedulingSolution):
+    """Mock solution with batch assignment support."""
+
+    def __init__(self, task_times, batch_assignments, present_tasks=None):
+        """
+        Args:
+            task_times: dict mapping task -> (start, end)
+            batch_assignments: dict mapping task -> batch_id (or None)
+            present_tasks: set of present tasks (default: all)
+        """
+        self.task_times = task_times
+        self.batch_assignments = batch_assignments
+        self._present_tasks = (
+            present_tasks if present_tasks is not None else set(task_times.keys())
+        )
+
+    def get_start_time(self, task):
+        return self.task_times[task][0]
+
+    def get_end_time(self, task):
+        return self.task_times[task][1]
+
+    def is_present(self, task):
+        return task in self._present_tasks
+
+    def get_batch_membership(self, batch_id):
+        return {t for t, bid in self.batch_assignments.items() if bid == batch_id}
+
+    def copy(self):
+        return MockBatchingSolution(
+            dict(self.task_times),
+            dict(self.batch_assignments),
+            set(self._present_tasks),
+        )
+
+
+def test_variable_batch_entity_active():
+    """VariableBatchEntity is active when it has assigned tasks."""
+    task1 = MockTask(1)
+    task2 = MockTask(2)
+    task3 = MockTask(3)
+
+    entity = VariableBatchEntity(
+        batch_id="batch_0",
+        candidate_tasks=frozenset({task1, task2, task3}),
+    )
+
+    solution = MockBatchingSolution(
+        task_times={task1: (5, 10), task2: (10, 15), task3: (15, 20)},
+        batch_assignments={task1: "batch_0", task2: "batch_0", task3: "batch_1"},
+    )
+
+    assert entity.is_active(solution)
+    assert entity.get_start_time(solution) == 5  # min(task1, task2)
+    assert entity.get_end_time(solution) == 15  # max(task1, task2)
+    assert entity.get_tasks() == frozenset({task1, task2, task3})
+    assert entity.entity_id == ("variable_batch", "batch_0")
+
+
+def test_variable_batch_entity_inactive_no_assignments():
+    """VariableBatchEntity is inactive when no tasks are assigned to it."""
+    task1 = MockTask(1)
+    task2 = MockTask(2)
+
+    entity = VariableBatchEntity(
+        batch_id="batch_0",
+        candidate_tasks=frozenset({task1, task2}),
+    )
+
+    solution = MockBatchingSolution(
+        task_times={task1: (5, 10), task2: (10, 15)},
+        batch_assignments={task1: "batch_1", task2: "batch_1"},  # all in other batch
+    )
+
+    assert not entity.is_active(solution)
+    assert entity.get_start_time(solution) is AbsentValue.ABSENT
+    assert entity.get_end_time(solution) is AbsentValue.ABSENT
+
+
+def test_variable_batch_entity_all_tasks_absent():
+    """VariableBatchEntity is inactive when all assigned tasks are absent."""
+    task1 = MockTask(1)
+    task2 = MockTask(2)
+
+    entity = VariableBatchEntity(
+        batch_id="batch_0",
+        candidate_tasks=frozenset({task1, task2}),
+    )
+
+    # Tasks assigned to batch but marked absent
+    solution = MockBatchingSolution(
+        task_times={task1: (5, 10), task2: (10, 15)},
+        batch_assignments={task1: "batch_0", task2: "batch_0"},
+        present_tasks=set(),  # no task is present
+    )
+
+    assert not entity.is_active(solution)
+
+
+def test_variable_batch_entity_no_batching_solution():
+    """VariableBatchEntity is inactive when solution lacks get_batch_membership."""
+    task1 = MockTask(1)
+    entity = VariableBatchEntity(
+        batch_id="batch_0",
+        candidate_tasks=frozenset({task1}),
+    )
+    solution = MockSchedulingSolution({task1: (5, 10)})
+    # MockSchedulingSolution has no get_batch_membership → AttributeError handled
+    assert not entity.is_active(solution)
+
+
+# === DummyEntity Tests ===
+
+
+def test_dummy_entity_basic():
+    """DummyEntity always has fixed start/end and is always active."""
+    entity = DummyEntity(start=5, end=15, attribute=42, id_entity="dummy_1")
+
+    solution = MockSchedulingSolution({})  # doesn't use solution
+
+    assert entity.is_active(solution)
+    assert entity.get_start_time(solution) == 5
+    assert entity.get_end_time(solution) == 15
+    assert entity.get_tasks() == frozenset()
+
+
+def test_dummy_entity_zero_duration():
+    """DummyEntity with zero duration (start == end)."""
+    entity = DummyEntity(start=10, end=10, attribute=0, id_entity="zero_dur")
+
+    solution = MockSchedulingSolution({})
+
+    assert entity.is_active(solution)
+    assert entity.get_start_time(solution) == 10
+    assert entity.get_end_time(solution) == 10
+
+
+# === ModuloTwoEntity Tests ===
+
+
+def test_modulo_two_entity_start_modulo():
+    """ModuloTwoEntity: entity start mod (modulo_entity start)."""
+    task1 = MockTask(1)
+    task2 = MockTask(2)
+
+    # task1 at [31, 34] → start=31, duration=3
+    # task2 at [7, 12] → start=7
+    # start of entity = 31 % 7 = 3; end = 3 + 3 = 6
+    entity = ModuloTwoEntity(
+        entity=TaskEntity(task1),
+        modulo_entity=TaskEntity(task2),
+        modulo_value_start_or_end=StartOrEnd.START,
+    )
+
+    solution = MockSchedulingSolution({task1: (31, 34), task2: (7, 12)})
+
+    assert entity.is_active(solution)
+    assert entity.get_start_time(solution) == 31 % 7  # 3
+    assert entity.get_end_time(solution) == (31 % 7) + (34 - 31)  # 6
+    assert entity.get_tasks() == frozenset({task1})
+
+
+def test_modulo_two_entity_end_modulo():
+    """ModuloTwoEntity: entity start mod (modulo_entity end)."""
+    task1 = MockTask(1)
+    task2 = MockTask(2)
+
+    # task1 at [20, 25] → start=20, duration=5
+    # task2 at [3, 9] → end=9
+    # start of entity = 20 % 9 = 2; end = 2 + 5 = 7
+    entity = ModuloTwoEntity(
+        entity=TaskEntity(task1),
+        modulo_entity=TaskEntity(task2),
+        modulo_value_start_or_end=StartOrEnd.END,
+    )
+
+    solution = MockSchedulingSolution({task1: (20, 25), task2: (3, 9)})
+
+    assert entity.is_active(solution)
+    assert entity.get_start_time(solution) == 20 % 9  # 2
+    assert entity.get_end_time(solution) == (20 % 9) + (25 - 20)  # 7
+
+
+def test_modulo_two_entity_inactive_when_entity_inactive():
+    """ModuloTwoEntity is inactive when inner entity is inactive."""
+    task1 = MockTask(1)
+    task2 = MockTask(2)
+
+    entity = ModuloTwoEntity(
+        entity=TaskModeEntity(task=task1, mode=5),  # inactive (mode 1 ≠ 5)
+        modulo_entity=TaskEntity(task2),
+        modulo_value_start_or_end=StartOrEnd.START,
+    )
+
+    solution = MockMultimodeSolution(
+        {task1: (10, 15), task2: (7, 12)},
+        task_modes={task1: 1, task2: 1},
+    )
+
+    assert not entity.is_active(solution)
+    assert entity.get_end_time(solution) is AbsentValue.ABSENT
+
+
+# === CompositeEntity has_to_be_all_present Tests ===
+
+
+def test_composite_entity_all_present_flag_all_active():
+    """CompositeEntity(has_to_be_all_present=True) is active only when ALL children active."""
+    task1 = MockTask(1)
+    task2 = MockTask(2)
+
+    e1 = TaskModeEntity(task=task1, mode=1)
+    e2 = TaskModeEntity(task=task2, mode=2)
+
+    composite = CompositeEntity(
+        frozenset({e1, e2}),
+        composite_id="all_required",
+        has_to_be_all_present=True,
+    )
+
+    # Both in correct mode → all active
+    solution = MockMultimodeSolution(
+        {task1: (0, 10), task2: (10, 20)},
+        task_modes={task1: 1, task2: 2},
+    )
+
+    assert composite.is_active(solution)
+    assert composite.get_start_time(solution) == 0
+    assert composite.get_end_time(solution) == 20
+
+
+def test_composite_entity_all_present_flag_one_inactive():
+    """CompositeEntity(has_to_be_all_present=True) is inactive when any child is inactive."""
+    task1 = MockTask(1)
+    task2 = MockTask(2)
+
+    e1 = TaskModeEntity(task=task1, mode=1)
+    e2 = TaskModeEntity(task=task2, mode=2)
+
+    composite = CompositeEntity(
+        frozenset({e1, e2}),
+        composite_id="all_required",
+        has_to_be_all_present=True,
+    )
+
+    # task2 in mode 1 (not 2) → e2 inactive → composite inactive
+    solution = MockMultimodeSolution(
+        {task1: (0, 10), task2: (10, 20)},
+        task_modes={task1: 1, task2: 1},
+    )
+
+    assert not composite.is_active(solution)
+    assert composite.get_start_time(solution) is AbsentValue.ABSENT
+    assert composite.get_end_time(solution) is AbsentValue.ABSENT

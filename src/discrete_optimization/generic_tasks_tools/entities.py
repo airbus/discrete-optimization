@@ -456,18 +456,23 @@ class CompositeEntity(SchedulingEntity[Task]):
 
     entities: frozenset[SchedulingEntity]
     composite_id: Hashable | None = None
+    has_to_be_all_present: bool = False
 
     def __post_init__(self) -> None:
         if len(self.entities) == 0:
             raise ValueError("CompositeEntity must contain at least one entity")
 
     def get_start_time(self, solution: SchedulingSolution) -> int | AbsentValue:
+        if not self.is_active(solution):
+            return AbsentValue.ABSENT
         active_entities = [e for e in self.entities if e.is_active(solution)]
         if not active_entities:
             return AbsentValue.ABSENT
         return min(e.get_start_time(solution) for e in active_entities)
 
     def get_end_time(self, solution: SchedulingSolution) -> int | AbsentValue:
+        if not self.is_active(solution):
+            return AbsentValue.ABSENT
         active_entities = [e for e in self.entities if e.is_active(solution)]
         if not active_entities:
             return AbsentValue.ABSENT
@@ -475,6 +480,8 @@ class CompositeEntity(SchedulingEntity[Task]):
 
     def is_active(self, solution: SchedulingSolution) -> bool:
         # Composite is active if at least one child is active
+        if self.has_to_be_all_present:
+            return all(e.is_active(solution) for e in self.entities)
         return any(e.is_active(solution) for e in self.entities)
 
     def get_tasks(self) -> frozenset[Task]:
