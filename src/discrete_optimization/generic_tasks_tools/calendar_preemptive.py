@@ -24,6 +24,7 @@ from discrete_optimization.generic_tasks_tools.cumulative_resource import (
     CumulativeResourceSolution,
     OtherCalendarResource,
 )
+from discrete_optimization.generic_tasks_tools.enums import AbsentValue
 from discrete_optimization.generic_tasks_tools.utils import optional_override
 
 logger = logging.getLogger(__name__)
@@ -302,6 +303,12 @@ class CalendarPreemptiveProblem(
             durs += self.get_possible_durations_for_task_mode(task=task, mode=m)
         return sorted(list(set(durs)))
 
+    def get_max_duration(self, task: Task) -> int:
+        if self.is_task_calendar_preempted(task):
+            return max(self.get_possible_durations_for_task(task))
+        else:
+            return super().get_max_duration(task)
+
     def compute_calendar_break_and_task_for_cumulative_decomposition(
         self, resource: CumulativeResource
     ):
@@ -405,6 +412,20 @@ class CalendarPreemptiveSolution(
                 logger.debug(f"expected duration {expected_dur} != duration {dur}")
                 return False
         return True
+
+    def get_active_duration(self, task: Task) -> int | AbsentValue:
+        """Get active duration of the task.
+
+        It corresponds to time when the task is active, not takintg into account potential breaks.
+        For standard tasks, it is equivalent to total duration.
+
+        """
+        active_mask = self.get_active_mask(task)
+        if isinstance(active_mask, int):
+            return super().get_active_duration(task)
+        else:
+            # calendar preempted
+            return active_mask.sum()
 
     def get_active_mask(
         self, task: Task, start: int | None = None, end: int | None = None

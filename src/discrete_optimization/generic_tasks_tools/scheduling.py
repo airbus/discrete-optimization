@@ -46,10 +46,11 @@ class SchedulingProblem(TasksProblem[Task]):
     def get_max_duration(self, task: Task) -> int:
         """Get the max duration allowed for given task.
 
-        Note: it takes into account potential breaks during the execution of the task.
+        It takes into account potential breaks during the execution of the task.
         It is the maximum value of end - start.
-
-        Default to horizon.
+        Without any break (e.g. preemption) during the execution of the task, it amounts to
+        the maximum active duration of the task.
+        Default to `self.get_max_active_duration(task)`.
 
         Args:
             task:
@@ -57,11 +58,11 @@ class SchedulingProblem(TasksProblem[Task]):
         Returns:
 
         """
-        return self.get_makespan_upper_bound()
+        return self.get_max_active_duration(task)
 
     @optional_override
     def get_min_duration(self, task: Task) -> int:
-        """Get the max duration allowed for given task.
+        """Get the min duration allowed for given task.
 
         Default to 0.
 
@@ -72,6 +73,22 @@ class SchedulingProblem(TasksProblem[Task]):
 
         """
         return 0
+
+    @optional_override
+    def get_max_active_duration(self, task: Task) -> int:
+        """Get the max active duration allowed for given task.
+
+        Does not take into account potential breaks during the execution of the task.
+        Without preemption, it amounts to the total duration.
+        Default to `self.get_max_duration(task)`.
+
+        Args:
+            task:
+
+        Returns:
+
+        """
+        return self.get_makespan_upper_bound()
 
 
 class SchedulingSolution(TasksSolution[Task]):
@@ -138,6 +155,15 @@ class SchedulingSolution(TasksSolution[Task]):
         ) is not AbsentValue.ABSENT:
             return end - start
         return AbsentValue.ABSENT
+
+    def get_active_duration(self, task: Task) -> int | AbsentValue:
+        """Get active duration of the task.
+
+        It corresponds to time when the task is active, not takintg into account potential breaks.
+        For standard tasks, it is equivalent to total duration.
+
+        """
+        return self.get_duration(task)
 
     def get_max_end_time(self) -> int:
         """Get makespan of the solution.

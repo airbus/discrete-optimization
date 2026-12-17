@@ -52,7 +52,7 @@ class PrecedenceSchedulingTimeWindowImplProblem(
     def get_makespan_upper_bound(self) -> int:
         return self.horizon
 
-    def get_max_duration(self, task: Task) -> int:
+    def get_max_active_duration(self, task: Task) -> int:
         return self.min_max_duration[task][1]
 
     def get_min_duration(self, task: Task) -> int:

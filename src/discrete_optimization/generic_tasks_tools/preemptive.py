@@ -65,7 +65,8 @@ class SchedulingPreemptiveProblem(SchedulingProblem[Task]):
         return min(
             self.get_nb_max_preemptions(task) + 1,
             math.floor(
-                self.get_max_duration(task) / self.get_min_duration_per_subtask(task)
+                self.get_max_active_duration(task)
+                / self.get_min_duration_per_subtask(task)
             ),
         )
 
@@ -145,9 +146,9 @@ class SchedulingPreemptiveSolution(SchedulingSolution[Task]):
             return AbsentValue.ABSENT
 
     def is_scheduled(self, task: Task) -> bool:
-        return len(self.get_subtasks_intervals(task)) == 0
+        return len(self.get_subtasks_intervals(task)) > 0
 
-    def get_duration(self, task: Task) -> int | AbsentValue:
+    def get_active_duration(self, task: Task) -> int | AbsentValue:
         intervals = self.get_subtasks_intervals(task)
         if len(intervals) > 0:
             return sum((end_i - start_i) for start_i, end_i in intervals)

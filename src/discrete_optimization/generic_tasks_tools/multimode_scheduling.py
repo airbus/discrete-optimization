@@ -40,7 +40,7 @@ class MultimodeSchedulingProblem(
         """
         ...
 
-    def get_max_duration(self, task: Task) -> int:
+    def get_max_active_duration(self, task: Task) -> int:
         return max(
             self.get_task_mode_duration(task=task, mode=mode)
             for mode in self.get_task_modes(task)
@@ -91,7 +91,7 @@ class MultimodeSchedulingSolution(
     def check_task_duration_constraint(self, task: Task) -> bool:
         return self.problem.get_task_mode_duration(
             task=task, mode=self.get_mode(task=task)
-        ) == self.get_duration(task=task)
+        ) == self.get_active_duration(task=task)
 
     def check_duration_constraints(self) -> bool:
         check = all(

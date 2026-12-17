@@ -355,7 +355,7 @@ class GenericSchedulingProblem(
             i_subtask:
 
         """
-        return self.get_max_duration(task)
+        return self.get_max_active_duration(task)
 
     def get_min_duration_subtask_mode(
         self,
