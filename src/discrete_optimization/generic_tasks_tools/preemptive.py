@@ -64,9 +64,13 @@ class SchedulingPreemptiveProblem(SchedulingProblem[Task]):
         """
         return min(
             self.get_nb_max_preemptions(task) + 1,
-            math.floor(
-                self.get_max_active_duration(task)
-                / self.get_min_duration_per_subtask(task)
+            max(
+                # max number of subintervals of size min_duration_per_subtask in (0, max_active_duration)
+                math.floor(
+                    self.get_max_active_duration(task)
+                    / self.get_min_duration_per_subtask(task)
+                ),
+                1,  # at least one subtask, even if min_duration_per_task > max_active_duration
             ),
         )
 

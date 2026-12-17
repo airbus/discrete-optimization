@@ -3,7 +3,6 @@
 #  LICENSE file in the root directory of this source tree.
 from __future__ import annotations
 
-import math
 from abc import abstractmethod
 from collections import defaultdict
 from typing import Generic, Optional
@@ -672,23 +671,6 @@ class GenericSchedulingProblem(
 
         """
         self.update_time_lags()
-
-    def get_nb_max_subtasks(self, task: Task) -> int:
-        """Get the maximum number of subtasks allowed to perform the task.
-
-        We compute here a consolidated number from
-        - max number of preemptions
-        - min duration per subtask and max duration of the task
-
-        """
-        max_duration = max(
-            self.get_task_mode_duration(task, mode)
-            for mode in self.get_task_modes(task)
-        )
-        return min(
-            super().get_nb_max_subtasks(task),
-            math.floor(max_duration / self.get_min_duration_per_subtask(task)),
-        )
 
     def satisfy(self, variable: "GenericSchedulingSolution") -> bool:
         return self.satisfy_partial(variable=variable)
