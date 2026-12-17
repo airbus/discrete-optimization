@@ -18,6 +18,7 @@ from discrete_optimization.generic_tasks_tools.entities import (
     GroupEntity,
     TaskEntity,
 )
+from discrete_optimization.generic_tasks_tools.enums import AbsentValue
 from discrete_optimization.generic_tasks_tools.generic_scheduling_impl import (
     GenericSchedulingImplProblem,
     GenericSchedulingImplSolution,
