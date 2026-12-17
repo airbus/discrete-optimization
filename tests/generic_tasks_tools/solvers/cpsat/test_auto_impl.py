@@ -27,6 +27,7 @@ from discrete_optimization.generic_tasks_tools.generic_scheduling_impl import (
 from discrete_optimization.generic_tasks_tools.generic_scheduling_utils import (
     Objective,
     RawSolution,
+    SubTaskVariable,
     TaskVariable,
 )
 from discrete_optimization.generic_tasks_tools.multimode import ModeConstraintType
@@ -45,6 +46,9 @@ from discrete_optimization.generic_tasks_tools.objectives.makespan import (
 )
 from discrete_optimization.generic_tasks_tools.objectives.mode_cost import (
     ModeCostComputer,
+)
+from discrete_optimization.generic_tasks_tools.objectives.preemptive import (
+    NbPreemptionsObjectiveComputer,
 )
 from discrete_optimization.generic_tasks_tools.objectives.resource_levels import (
     CalendarRenewableResourceLevelObjectiveComputer,
@@ -132,6 +136,7 @@ def test_auto(
         Objective.COST_ON_ALTERNATIVE_SUBPROBLEMS,
         Objective.WEIGHTED_SUM_START_OR_END,
         Objective.EARLINESS_TARDINESS,
+        Objective.NB_TASKS_SCHEDULED,
         Objective.EARLINESS_ONLY,
         Objective.TARDINESS_ONLY,
         Objective.WEIGHTED_NB_LATE_TASKS,
@@ -221,6 +226,7 @@ def test_auto(
             CumulCostComputer(),
             ScheduledTasksComputer(),
             WeightedSumStartEndObjectiveComputer(),
+            NbPreemptionsObjectiveComputer(),
             CustomComputer(custom_fn=custom_fn),
         ],
     )
@@ -305,10 +311,16 @@ def test_auto(
         raw_sol=RawSolution(
             task_variables={
                 "task-1": TaskVariable(
-                    start=1, end=4, mode=1, allocated={"worker1": set()}
+                    subtasks=[
+                        SubTaskVariable(start=1, end=4, allocated={"worker1": set()})
+                    ],
+                    mode=1,
                 ),
                 "task-2": TaskVariable(
-                    start=6, end=10, mode=0, allocated={"worker2": set()}
+                    subtasks=[
+                        SubTaskVariable(start=6, end=10, allocated={"worker2": set()})
+                    ],
+                    mode=0,
                 ),
             }
         ),
@@ -565,6 +577,7 @@ def test_auto_optional_tasks(
             ScheduledTasksComputer(),
             WeightedSumStartEndObjectiveComputer(),
             CustomComputer(custom_fn=custom_fn),
+            NbPreemptionsObjectiveComputer(),
         ],
     )
     # prepare solver
@@ -573,7 +586,7 @@ def test_auto_optional_tasks(
     def custom_objective_factory(
         solver: GenericSchedulingAutoCpSatImplSolver,
     ) -> LinearExprT:
-        return -solver.get_subtasks_sum_start_time_variable(problem.tasks_list)
+        return -solver.get_tasks_subset_sum_start_time_variable(problem.tasks_list)
 
     exactly_one_unary_resource_per_task = objective in [
         Objective.NB_UNARY_RESOURCES_USED,
@@ -645,10 +658,16 @@ def test_auto_optional_tasks(
         raw_sol=RawSolution(
             task_variables={
                 "task-1": TaskVariable(
-                    start=1, end=4, mode=1, allocated={"worker1": set()}
+                    subtasks=[
+                        SubTaskVariable(start=1, end=4, allocated={"worker1": set()})
+                    ],
+                    mode=1,
                 ),
                 "task-2": TaskVariable(
-                    start=6, end=10, mode=0, allocated={"worker2": set()}
+                    subtasks=[
+                        SubTaskVariable(start=6, end=10, allocated={"worker2": set()})
+                    ],
+                    mode=0,
                 ),
             }
         ),
@@ -2015,10 +2034,18 @@ def test_no_overlap_group_entities():
         raw_sol=RawSolution(
             task_variables={
                 # Both groups start at t=0 → overlap
-                "task_A": TaskVariable(start=0, end=3, mode=0),
-                "task_B": TaskVariable(start=0, end=2, mode=0),
-                "task_C": TaskVariable(start=0, end=4, mode=0),
-                "task_D": TaskVariable(start=0, end=2, mode=0),
+                "task_A": TaskVariable(
+                    subtasks=[SubTaskVariable(start=0, end=3)], mode=0
+                ),
+                "task_B": TaskVariable(
+                    subtasks=[SubTaskVariable(start=0, end=2)], mode=0
+                ),
+                "task_C": TaskVariable(
+                    subtasks=[SubTaskVariable(start=0, end=4)], mode=0
+                ),
+                "task_D": TaskVariable(
+                    subtasks=[SubTaskVariable(start=0, end=2)], mode=0
+                ),
             }
         ),
     )
@@ -2091,8 +2118,12 @@ def test_no_overlap_subset_mode_entities():
         raw_sol=RawSolution(
             task_variables={
                 # Both in mode 0 and both start at t=0 → entity no-overlap violated
-                "job_0": TaskVariable(start=0, end=2, mode=0),
-                "job_1": TaskVariable(start=0, end=2, mode=0),
+                "job_0": TaskVariable(
+                    subtasks=[SubTaskVariable(start=0, end=2)], mode=0
+                ),
+                "job_1": TaskVariable(
+                    subtasks=[SubTaskVariable(start=0, end=2)], mode=0
+                ),
             }
         ),
     )
@@ -2106,9 +2137,11 @@ def test_no_overlap_subset_mode_entities():
         problem=problem,
         raw_sol=RawSolution(
             task_variables={
-                "job_0": TaskVariable(start=0, end=2, mode=0),
+                "job_0": TaskVariable(
+                    subtasks=[SubTaskVariable(start=0, end=2)], mode=0
+                ),
                 "job_1": TaskVariable(
-                    start=0, end=5, mode=1
+                    subtasks=[SubTaskVariable(start=0, end=5)], mode=1
                 ),  # mode 1: not constrained
             }
         ),

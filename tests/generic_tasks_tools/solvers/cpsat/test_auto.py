@@ -20,6 +20,7 @@ from discrete_optimization.generic_tasks_tools.generic_scheduling import (
 from discrete_optimization.generic_tasks_tools.generic_scheduling_utils import (
     Objective,
     RawSolution,
+    SubTaskVariable,
     TaskVariable,
 )
 from discrete_optimization.generic_tasks_tools.objectives.objective_computer import (
@@ -303,10 +304,16 @@ def test_problem(caplog):
         raw_sol=RawSolution(
             task_variables={
                 "task-1": TaskVariable(
-                    start=1, end=4, mode=1, allocated={"worker1": set()}
+                    mode=1,
+                    subtasks=[
+                        SubTaskVariable(start=1, end=4, allocated={"worker1": set()})
+                    ],
                 ),
                 "task-2": TaskVariable(
-                    start=5, end=9, mode=0, allocated={"worker2": set()}
+                    mode=0,
+                    subtasks=[
+                        SubTaskVariable(start=5, end=9, allocated={"worker2": set()})
+                    ],
                 ),
             }
         ),
@@ -324,10 +331,16 @@ def test_problem(caplog):
         raw_sol=RawSolution(
             task_variables={
                 "task-1": TaskVariable(
-                    start=3, end=6, mode=1, allocated={"worker2": set()}
+                    subtasks=[
+                        SubTaskVariable(start=3, end=6, allocated={"worker2": set()})
+                    ],
+                    mode=1,
                 ),
                 "task-2": TaskVariable(
-                    start=6, end=10, mode=0, allocated={"worker2": set()}
+                    subtasks=[
+                        SubTaskVariable(start=6, end=10, allocated={"worker2": set()})
+                    ],
+                    mode=0,
                 ),
             }
         ),
@@ -343,13 +356,11 @@ def test_problem(caplog):
         raw_sol=RawSolution(
             task_variables={
                 "task-1": TaskVariable(
-                    start=3,
-                    end=6,
+                    subtasks=[SubTaskVariable(start=3, end=6)],
                     mode=1,
                 ),
                 "task-2": TaskVariable(
-                    start=6,
-                    end=10,
+                    subtasks=[SubTaskVariable(start=6, end=10)],
                     mode=0,
                 ),
             }
@@ -367,10 +378,16 @@ def test_problem(caplog):
         raw_sol=RawSolution(
             task_variables={
                 "task-1": TaskVariable(
-                    start=3, end=6, mode=1, allocated={"worker1": set()}
+                    subtasks=[
+                        SubTaskVariable(start=3, end=6, allocated={"worker1": set()})
+                    ],
+                    mode=1,
                 ),
                 "task-2": TaskVariable(
-                    start=6, end=10, mode=0, allocated={"worker1": set()}
+                    subtasks=[
+                        SubTaskVariable(start=6, end=10, allocated={"worker1": set()})
+                    ],
+                    mode=0,
                 ),
             }
         ),
@@ -385,10 +402,16 @@ def test_problem(caplog):
         raw_sol=RawSolution(
             task_variables={
                 "task-1": TaskVariable(
-                    start=1, end=4, mode=1, allocated={"worker1": set()}
+                    subtasks=[
+                        SubTaskVariable(start=1, end=4, allocated={"worker1": set()})
+                    ],
+                    mode=1,
                 ),
                 "task-2": TaskVariable(
-                    start=4, end=8, mode=0, allocated={"worker2": set()}
+                    subtasks=[
+                        SubTaskVariable(start=4, end=8, allocated={"worker2": set()})
+                    ],
+                    mode=0,
                 ),
             }
         ),
@@ -403,10 +426,16 @@ def test_problem(caplog):
         raw_sol=RawSolution(
             task_variables={
                 "task-1": TaskVariable(
-                    start=1, end=2, mode=1, allocated={"worker1": set()}
+                    subtasks=[
+                        SubTaskVariable(start=1, end=2, allocated={"worker1": set()})
+                    ],
+                    mode=1,
                 ),
                 "task-2": TaskVariable(
-                    start=5, end=9, mode=0, allocated={"worker2": set()}
+                    subtasks=[
+                        SubTaskVariable(start=5, end=9, allocated={"worker2": set()})
+                    ],
+                    mode=0,
                 ),
             }
         ),
@@ -423,10 +452,16 @@ def test_problem(caplog):
         raw_sol=RawSolution(
             task_variables={
                 "task-1": TaskVariable(
-                    start=1, end=4, mode=1, allocated={"worker1": set()}
+                    subtasks=[
+                        SubTaskVariable(start=1, end=4, allocated={"worker1": set()})
+                    ],
+                    mode=1,
                 ),
                 "task-2": TaskVariable(
-                    start=4, end=8, mode=0, allocated={"worker2": set()}
+                    subtasks=[
+                        SubTaskVariable(start=4, end=8, allocated={"worker2": set()})
+                    ],
+                    mode=0,
                 ),
             }
         ),
@@ -529,10 +564,16 @@ def test_auto(
         raw_sol=RawSolution(
             task_variables={
                 "task-1": TaskVariable(
-                    start=1, end=4, mode=1, allocated={"worker1": set()}
+                    subtasks=[
+                        SubTaskVariable(start=1, end=4, allocated={"worker1": set()})
+                    ],
+                    mode=1,
                 ),
                 "task-2": TaskVariable(
-                    start=6, end=10, mode=0, allocated={"worker2": set()}
+                    subtasks=[
+                        SubTaskVariable(start=6, end=10, allocated={"worker2": set()})
+                    ],
+                    mode=0,
                 ),
             }
         ),
@@ -558,12 +599,12 @@ def test_task_bounds_user():
     assert solver.tasks_bounds == task_bounds
     for task, (slb, elb, sub, eub) in task_bounds.items():
         # start bounds
-        var = solver.start_or_end_variables[task, StartOrEnd.START]
+        var = solver.start_or_end_variables[task, 0, StartOrEnd.START]
         m = re.match(r".*\(([0-9]*)..([0-9]*)\)", repr(var))
         lb, ub = int(m[1]), int(m[2])
         assert (lb, ub) == (slb, sub)
         # end bounds
-        var = solver.start_or_end_variables[task, StartOrEnd.END]
+        var = solver.start_or_end_variables[task, 0, StartOrEnd.END]
         m = re.match(r".*\(([0-9]*)..([0-9]*)\)", repr(var))
         lb, ub = int(m[1]), int(m[2])
         assert (lb, ub) == (elb, eub)
@@ -576,12 +617,12 @@ def test_task_bounds_simple():
     solver.init_model()
     assert solver.tasks_bounds == {"task-1": (0, 1, 7, 8), "task-2": (0, 4, 4, 8)}
 
-    var = solver.start_or_end_variables["task-1", StartOrEnd.START]
+    var = solver.start_or_end_variables["task-1", 0, StartOrEnd.START]
     m = re.match(r".*\(([0-9]*)..([0-9]*)\)", repr(var))
     lb, ub = int(m[1]), int(m[2])
     assert (lb, ub) == (0, 7)
 
-    var = solver.start_or_end_variables["task-1", StartOrEnd.END]
+    var = solver.start_or_end_variables["task-1", 0, StartOrEnd.END]
     m = re.match(r".*\(([0-9]*)..([0-9]*)\)", repr(var))
     lb, ub = int(m[1]), int(m[2])
     assert (lb, ub) == (1, 8)
@@ -597,12 +638,12 @@ def test_task_bounds_cpm():
     assert solver.tasks_bounds == task_bounds
     for task, (slb, elb, sub, eub) in task_bounds.items():
         # start bounds
-        var = solver.start_or_end_variables[task, StartOrEnd.START]
+        var = solver.start_or_end_variables[task, 0, StartOrEnd.START]
         m = re.match(r".*\(([0-9]*)..([0-9]*)\)", repr(var))
         lb, ub = int(m[1]), int(m[2])
         assert (lb, ub) == (slb, sub)
         # end bounds
-        var = solver.start_or_end_variables[task, StartOrEnd.END]
+        var = solver.start_or_end_variables[task, 0, StartOrEnd.END]
         m = re.match(r".*\(([0-9]*)..([0-9]*)\)", repr(var))
         lb, ub = int(m[1]), int(m[2])
         assert (lb, ub) == (elb, eub)

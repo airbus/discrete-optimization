@@ -3,7 +3,6 @@
 #  LICENSE file in the root directory of this source tree.
 from __future__ import annotations
 
-import copy
 import logging
 from copy import deepcopy
 from typing import Any, Iterable, Optional
@@ -18,6 +17,7 @@ from discrete_optimization.generic_tasks_tools.generic_scheduling import (
 from discrete_optimization.generic_tasks_tools.generic_scheduling_utils import (
     Objective,
     RawSolution,
+    SubTaskVariable,
     TaskVariable,
 )
 from discrete_optimization.generic_tasks_tools.objectives.objective_computer import (
@@ -294,144 +294,6 @@ class MyAutoCpmpySolver(
             return self.new_horizon
 
 
-def test_problem(caplog):
-    problem = MyProblem()
-    sol = MySolution(
-        problem=problem,
-        raw_sol=RawSolution(
-            task_variables={
-                "task-1": TaskVariable(
-                    start=1, end=4, mode=1, allocated={"worker1": set()}
-                ),
-                "task-2": TaskVariable(
-                    start=5, end=9, mode=0, allocated={"worker2": set()}
-                ),
-            }
-        ),
-    )
-    problem.satisfy(sol)
-    d = problem.evaluate(sol)
-    assert d["makespan"] == 9
-    assert d["nb_tasks_allocated"] == 2
-    assert d["nb_allocated"] == 2
-    assert d["nb_resources_used"] == 4
-    assert d["resources_levels"] == 5
-
-    sol = MySolution(
-        problem=problem,
-        raw_sol=RawSolution(
-            task_variables={
-                "task-1": TaskVariable(
-                    start=3, end=6, mode=1, allocated={"worker2": set()}
-                ),
-                "task-2": TaskVariable(
-                    start=6, end=10, mode=0, allocated={"worker2": set()}
-                ),
-            }
-        ),
-    )
-    problem.satisfy(sol)
-    d = problem.evaluate(sol)
-    assert d["makespan"] == 10
-    assert d["nb_tasks_allocated"] == 2
-    assert d["nb_allocated"] == 1
-
-    sol = MySolution(
-        problem=problem,
-        raw_sol=RawSolution(
-            task_variables={
-                "task-1": TaskVariable(
-                    start=3,
-                    end=6,
-                    mode=1,
-                ),
-                "task-2": TaskVariable(
-                    start=6,
-                    end=10,
-                    mode=0,
-                ),
-            }
-        ),
-    )
-    problem.satisfy(sol)
-    d = problem.evaluate(sol)
-    assert d["makespan"] == 10
-    assert d["nb_tasks_allocated"] == 0
-    assert d["nb_allocated"] == 0
-
-    # nok: worker not available
-    sol = MySolution(
-        problem=problem,
-        raw_sol=RawSolution(
-            task_variables={
-                "task-1": TaskVariable(
-                    start=3, end=6, mode=1, allocated={"worker1": set()}
-                ),
-                "task-2": TaskVariable(
-                    start=6, end=10, mode=0, allocated={"worker1": set()}
-                ),
-            }
-        ),
-    )
-    with caplog.at_level(level=logging.DEBUG):
-        assert not problem.satisfy(sol)
-    assert "worker1" in caplog.text
-
-    # nok: cumulative resource not available
-    sol = MySolution(
-        problem=problem,
-        raw_sol=RawSolution(
-            task_variables={
-                "task-1": TaskVariable(
-                    start=1, end=4, mode=1, allocated={"worker1": set()}
-                ),
-                "task-2": TaskVariable(
-                    start=4, end=8, mode=0, allocated={"worker2": set()}
-                ),
-            }
-        ),
-    )
-    with caplog.at_level(level=logging.DEBUG):
-        assert not problem.satisfy(sol)
-    assert "cumulative_resource" in caplog.text
-
-    # nok: duration not correct
-    sol = MySolution(
-        problem=problem,
-        raw_sol=RawSolution(
-            task_variables={
-                "task-1": TaskVariable(
-                    start=1, end=2, mode=1, allocated={"worker1": set()}
-                ),
-                "task-2": TaskVariable(
-                    start=5, end=9, mode=0, allocated={"worker2": set()}
-                ),
-            }
-        ),
-    )
-    with caplog.at_level(level=logging.DEBUG):
-        assert not problem.satisfy(sol)
-    assert "Duration" in caplog.text
-
-    # lower cumulative_resource requirement => better sol
-    problem.mode_details = copy.deepcopy(problem.mode_details)
-    problem.mode_details["task-2"][0]["cumulative_resource"] = 1
-    sol = MySolution(
-        problem=problem,
-        raw_sol=RawSolution(
-            task_variables={
-                "task-1": TaskVariable(
-                    start=1, end=4, mode=1, allocated={"worker1": set()}
-                ),
-                "task-2": TaskVariable(
-                    start=4, end=8, mode=0, allocated={"worker2": set()}
-                ),
-            }
-        ),
-    )
-    assert problem.satisfy(sol)
-
-
 @pytest.mark.parametrize(
     "objective",
     [
@@ -527,10 +389,16 @@ def test_auto(
         raw_sol=RawSolution(
             task_variables={
                 "task-1": TaskVariable(
-                    start=1, end=4, mode=1, allocated={"worker1": set()}
+                    mode=1,
+                    subtasks=[
+                        SubTaskVariable(start=1, end=4, allocated={"worker1": set()})
+                    ],
                 ),
                 "task-2": TaskVariable(
-                    start=6, end=10, mode=0, allocated={"worker2": set()}
+                    mode=0,
+                    subtasks=[
+                        SubTaskVariable(start=6, end=10, allocated={"worker2": set()})
+                    ],
                 ),
             }
         ),
