@@ -103,7 +103,9 @@ class CalendarPreemptiveOptalSolver(
 
     def create_calendar_step_function(self):
         self.calendar_step_functions = {}
-        resource_cal_dict = self.problem.calendar_preemption_data.resource_calendar_dict
+        resource_cal_dict = (
+            self.problem.get_calendar_preemption_data().resource_calendar_dict
+        )
         for calendar_key in resource_cal_dict:
             array = resource_cal_dict[calendar_key]
             initial_value = array[0]
