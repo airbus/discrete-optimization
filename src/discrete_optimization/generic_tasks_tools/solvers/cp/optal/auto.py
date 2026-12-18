@@ -31,6 +31,9 @@ from discrete_optimization.generic_tasks_tools.solvers.cp.base.typing import (
     IntervalVar,
     LinearExpr,
 )
+from discrete_optimization.generic_tasks_tools.solvers.cp.optal.calendar_preemptive import (
+    ModelingCalendarPreemptive,
+)
 from discrete_optimization.generic_tasks_tools.solvers.cp.optal.generic_scheduling import (
     GenericSchedulingOptalSolver,
 )
@@ -92,6 +95,7 @@ class GenericSchedulingAutoOptalSolver(
     task_interval_variables: dict[Task, cp.IntervalVar]
     modes_intervals: dict[Task, dict[int, cp.IntervalVar]]
     allocation_intervals: dict[Task, dict[UnaryResource, cp.IntervalVar]]
+    calendar_preemptive_modeling = ModelingCalendarPreemptive.INTEGRAL
 
     def _create_variables(self):
         self._create_interval_variables()
