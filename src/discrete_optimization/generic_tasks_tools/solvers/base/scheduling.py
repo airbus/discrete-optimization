@@ -77,9 +77,16 @@ class SchedulingSolver(TasksSolver[Task]):
             objective variable to minimize
 
         """
-        return self.get_tasks_subset_makespan_variable(
-            tasks_subset=set(self.problem.get_last_tasks())
-        )
+        if any(
+            not self.problem.is_optional(task) for task in self.problem.get_last_tasks()
+        ):
+            return self.get_tasks_subset_makespan_variable(
+                tasks_subset=set(self.problem.get_last_tasks())
+            )
+        else:
+            return self.get_tasks_subset_makespan_variable(
+                tasks_subset=set(self.problem.tasks_list)
+            )
 
     @abstractmethod
     def get_tasks_subset_makespan_variable(self, tasks_subset: Iterable[Task]) -> Any:

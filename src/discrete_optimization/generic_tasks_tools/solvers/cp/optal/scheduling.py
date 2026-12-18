@@ -66,12 +66,24 @@ class SchedulingOptalSolver(TasksOptalSolver[Task], SchedulingCpSolver[Task]):
         return self.get_task_interval(task).length()
 
     def get_global_makespan_variable(self) -> LinearExpr:
-        return self.cp_model.max(
-            tuple(
-                self.get_task_start_or_end_variable(task, StartOrEnd.END)
-                for task in self.problem.get_last_tasks()
+        if all(
+            self.problem.is_optional(task) for task in self.problem.get_last_tasks()
+        ):
+            # if all last tasks are optional, we need to include all tasks instead of last tasks
+            # to avoid a max on only absent tasks whose end will be potentially set to 0
+            return self.cp_model.max(
+                tuple(
+                    self.get_task_start_or_end_variable(task, StartOrEnd.END)
+                    for task in self.problem.tasks_list
+                )
             )
-        )
+        else:
+            return self.cp_model.max(
+                tuple(
+                    self.get_task_start_or_end_variable(task, StartOrEnd.END)
+                    for task in self.problem.get_last_tasks()
+                )
+            )
 
     def get_tasks_subset_makespan_variable(
         self, tasks_subset: Iterable[Task]

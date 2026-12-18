@@ -132,13 +132,26 @@ class SchedulingCpSolver(TasksCpSolver[Task], SchedulingSolver[Task]):
         # get makespan variable
         makespan = self._get_makespan_var()
         # update those constraints
-        self.constraints_on_makespan = self.add_max_equality(
-            makespan,
-            [
-                self.get_task_start_or_end_variable(task, StartOrEnd.END)
-                for task in self.problem.get_last_tasks()
-            ],
-        )
+        if all(
+            self.problem.is_optional(task) for task in self.problem.get_last_tasks()
+        ):
+            # if all last tasks are optional, we need to include all tasks instead of last tasks
+            # to avoid a max on only absent tasks whose end will be potentially set to 0
+            self.constraints_on_makespan = self.add_max_equality(
+                makespan,
+                [
+                    self.get_task_start_or_end_variable(task, StartOrEnd.END)
+                    for task in self.problem.tasks_list
+                ],
+            )
+        else:
+            self.constraints_on_makespan = self.add_max_equality(
+                makespan,
+                [
+                    self.get_task_start_or_end_variable(task, StartOrEnd.END)
+                    for task in self.problem.get_last_tasks()
+                ],
+            )
         return makespan
 
     def get_tasks_subset_makespan_variable(

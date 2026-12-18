@@ -177,7 +177,13 @@ class SchedulingSolution(TasksSolution[Task]):
             task for task in self.problem.get_last_tasks() if self.is_present(task)
         ]
         if len(active_last_tasks) == 0:
-            return 0
+            active_tasks = [
+                task for task in self.problem.tasks_list if self.is_present(task)
+            ]
+            if len(active_tasks) == 0:
+                return 0
+            else:
+                return max(self.get_end_time(task) for task in active_tasks)
         else:
             return max(self.get_end_time(task) for task in active_last_tasks)
 

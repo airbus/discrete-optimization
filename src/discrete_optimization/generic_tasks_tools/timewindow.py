@@ -80,18 +80,38 @@ class TimewindowProblem(SchedulingProblem[Task], Generic[Task]):
         """
         return self.get_makespan_upper_bound()
 
-    def get_makespan_lower_bound(self) -> int:
+    def get_makespan_lower_bound(self, **kwargs) -> int:
         """Get a lower bound on global makespan.
 
-        Time windows on last tasks can be used to get a better makespan lower bound.
+        Tight bounds on last tasks can be used to get a better makespan lower bound.
 
         """
-        return max(
-            self.get_task_start_or_end_lower_bound(
-                task=task, start_or_end=StartOrEnd.END
-            )
-            for task in self.get_last_tasks()
+        last_mandatory_tasks = tuple(
+            task for task in self.get_last_tasks() if not self.is_optional(task)
         )
+        if len(last_mandatory_tasks) > 0:
+            # look only mandatory last tasks
+            return max(
+                self.get_task_start_or_end_tighter_lower_bound(
+                    task=task, start_or_end=StartOrEnd.END, **kwargs
+                )
+                for task in last_mandatory_tasks
+            )
+        else:
+            # look all mandatory tasks (as only optional tasks in last tasks)
+            mandatory_tasks = tuple(
+                task for task in self.tasks_list if not self.is_optional(task)
+            )
+            if len(mandatory_tasks) > 0:
+                return max(
+                    self.get_task_start_or_end_tighter_lower_bound(
+                        task=task, start_or_end=StartOrEnd.END, **kwargs
+                    )
+                    for task in self.tasks_list
+                    if not self.is_optional(task)
+                )
+            else:
+                return 0
 
     def get_task_start_or_end_tighter_lower_bound(
         self,

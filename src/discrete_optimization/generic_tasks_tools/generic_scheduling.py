@@ -535,23 +535,12 @@ class GenericSchedulingProblem(
             )
         return timelags
 
-    def get_makespan_lower_bound(self) -> int:
-        """Get a lower bound on global makespan.
-
-        Computed tighter lower bounds on last tasks can be used to get a better makespan lower bound.
-
-        """
-        return max(
-            self.get_task_start_or_end_tighter_lower_bound(
-                task=task, start_or_end=StartOrEnd.END
-            )
-            for task in self.get_last_tasks()
-        )
-
-    def get_makespan_tighter_lower_bound(
+    def get_makespan_lower_bound(
         self, use_cpm: bool = False, horizon: Optional[int] = None
     ) -> int:
-        """Get a tighter lower bound on global makespan.
+        """Get a lower bound on global makespan.
+
+        Compute a tighter one by optionaly using CPM and giving a stricter horizon.
 
         Args:
             use_cpm: whether to use CPM bound propagation through precedence graph to improve tightness
@@ -560,15 +549,12 @@ class GenericSchedulingProblem(
                 NB: The choice of horizon should not affect the result for the lower bound, but it could avoid
                 CPM complete recomputation thanks to caching if it was already launched with same horizon.
 
+        Returns:
+
         """
         if horizon is None:
             horizon = self.get_makespan_tighter_upper_bound()
-        return max(
-            self.get_task_start_or_end_tighter_lower_bound(
-                task=task, start_or_end=StartOrEnd.END, use_cpm=use_cpm, horizon=horizon
-            )
-            for task in self.get_last_tasks()
-        )
+        return super().get_makespan_lower_bound(use_cpm=use_cpm, horizon=horizon)
 
     def get_makespan_tighter_upper_bound(self) -> int:
         """Compute a tighter upper bound on makespan.
