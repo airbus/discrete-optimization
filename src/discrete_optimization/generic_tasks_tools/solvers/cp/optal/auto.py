@@ -31,6 +31,9 @@ from discrete_optimization.generic_tasks_tools.solvers.cp.base.typing import (
     IntervalVar,
     LinearExpr,
 )
+from discrete_optimization.generic_tasks_tools.solvers.cp.optal.calendar_preemptive import (
+    ModelingCalendarPreemptive,
+)
 from discrete_optimization.generic_tasks_tools.solvers.cp.optal.generic_scheduling import (
     GenericSchedulingOptalSolver,
 )
@@ -92,6 +95,7 @@ class GenericSchedulingAutoOptalSolver(
     task_interval_variables: dict[Task, cp.IntervalVar]
     modes_intervals: dict[Task, dict[int, cp.IntervalVar]]
     allocation_intervals: dict[Task, dict[UnaryResource, cp.IntervalVar]]
+    calendar_preemptive_modeling = ModelingCalendarPreemptive.INTEGRAL
 
     def _create_variables(self):
         self._create_interval_variables()
@@ -101,13 +105,22 @@ class GenericSchedulingAutoOptalSolver(
         if self.use_energy_constraints:
             self._create_energy_variables()
 
-    def _create_interval_variables(self):
-        for task in self.problem.tasks_list:
+    def _temporary_possible_durations_for_task(self, task: Task):
+        if self.problem.is_task_calendar_preempted(task=task):
+            possible_durs = set(self.problem.get_possible_durations_for_task(task))
+        else:
             modes = self.problem.get_task_modes(task=task)
-            possible_durations = set(
+            possible_durs = set(
                 self.problem.get_task_mode_duration(task=task, mode=mode)
                 for mode in modes
             )
+        if self.problem.is_optional(task):
+            possible_durs.add(0)
+        return possible_durs
+
+    def _create_interval_variables(self):
+        for task in self.problem.tasks_list:
+            possible_durs = self._temporary_possible_durations_for_task(task=task)
             self.task_interval_variables[task] = self.cp_model.interval_var(
                 start=(
                     self.get_task_start_or_end_lower_bound(
@@ -125,11 +138,21 @@ class GenericSchedulingAutoOptalSolver(
                         task=task, start_or_end=StartOrEnd.END
                     ),
                 ),
-                length=(min(possible_durations), max(possible_durations)),
+                length=(min(possible_durs), max(possible_durs)),
                 optional=self.create_present_task_variables_for_all_tasks
                 or self.problem.is_optional(task),
                 name=f"interval_{task}",
             )
+            if self.problem.is_task_calendar_preempted(task=task):
+                self.duration_variables[task] = (
+                    self.create_int_var_from_possible_values(
+                        possible_values=list(possible_durs), name=f"duration_{task}"
+                    )
+                )
+                self.add_bool_constraint(
+                    self.task_interval_variables[task].length()
+                    == self.duration_variables[task]
+                )
 
     def _create_interval_mode_variables(self):
         for task in self.problem.tasks_list:
@@ -138,20 +161,45 @@ class GenericSchedulingAutoOptalSolver(
             self.modes_intervals[task] = {}
             if len(modes) == 1:
                 mode = next(iter(modes))
-                self.modes_intervals[task][mode] = task_interval
-            else:
-                for mode in modes:
+                if self.problem.is_optional(task):
+                    possible_durs_mode = set(
+                        self.problem.get_possible_durations_for_task_mode(
+                            task=task, mode=mode
+                        )
+                    )
+                    length = (min(possible_durs_mode), max(possible_durs_mode))
+                    if length[0] == length[1]:
+                        # particular case only one duration
+                        length = length[0]
                     self.modes_intervals[task][mode] = self.cp_model.interval_var(
                         start=(task_interval.start_min, task_interval.start_max),
                         end=(task_interval.end_min, task_interval.end_max),
-                        length=self.problem.get_task_mode_duration(
-                            task=task, mode=mode
-                        ),
+                        length=length,
                         optional=True,
                         name=f"interval_mode_{task}_{mode}",
                     )
-                # task interval must be one of the mode task intervals
-                task_interval.alternative(self.modes_intervals[task].values())
+                else:
+                    self.modes_intervals[task][mode] = task_interval
+            else:
+                for mode in modes:
+                    possible_durs_mode = set(
+                        self.problem.get_possible_durations_for_task_mode(
+                            task=task, mode=mode
+                        )
+                    )
+                    length = (min(possible_durs_mode), max(possible_durs_mode))
+                    if length[0] == length[1]:
+                        # particular case only one duration
+                        length = length[0]
+                    self.modes_intervals[task][mode] = self.cp_model.interval_var(
+                        start=(task_interval.start_min, task_interval.start_max),
+                        end=(task_interval.end_min, task_interval.end_max),
+                        length=length,
+                        optional=True,
+                        name=f"interval_mode_{task}_{mode}",
+                    )
+            # task interval must be one of the mode task intervals
+            task_interval.alternative(self.modes_intervals[task].values())
 
     def _create_allocation_intervals(self):
         for task in self.problem.tasks_list:
