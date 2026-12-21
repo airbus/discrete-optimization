@@ -6,11 +6,18 @@ import os
 import sys
 import warnings
 
+import numpy as np
 import pandas as pd
 import pytest
 from pytest_cases import fixture, param_fixture, unpack_fixture
 
 from discrete_optimization.datasets import DO_DEFAULT_DATAHOME_ENVVARNAME
+from discrete_optimization.generic_tasks_tools.calendar_resource import (
+    convert_calendar_to_availability_intervals,
+)
+from discrete_optimization.generic_tasks_tools.generic_scheduling_impl import (
+    GenericSchedulingImplProblem,
+)
 from discrete_optimization.generic_tasks_tools.solvers.cp.cpmpy.auto_allocation_impl import (
     GenericAllocationAutoCpmpyImplSolver,
 )
@@ -265,3 +272,62 @@ def check_nonregression_fn(
                 raise type(e)(error_msg)
 
     return check_nonregression
+
+
+def enforce_as_a_preemptible_problem(
+    problem: GenericSchedulingImplProblem,
+    period=5,
+    min_duration_per_subtask=2,
+    nb_preemptions=2,
+) -> None:
+    """Update in-place a generic scheduling problem into a preemptible one.
+
+    - add potential preemptions
+    - update calendars to force necessity of preemption:
+      insert every given period an interval of unavailability of same duration.
+
+    """
+    problem.nb_max_preemptions = {
+        task: problem.get_nb_max_preemptions(task) + nb_preemptions
+        for task in problem.tasks_list
+        if not problem.is_task_calendar_preempted(task)
+    }
+    problem.min_duration_per_subtask = {
+        task: min_duration_per_subtask for task in problem.tasks_list
+    }
+    horizon = problem.horizon
+    new_horizon = 2 * horizon
+    nb_periods = horizon // period + 1
+    indices_in_new_calendar = [
+        2 * i_period * period + i_in_period
+        for i_period in range(nb_periods)
+        for i_in_period in range(period)
+    ][:horizon]
+    new_calendars = {}
+    for resource in problem.calendar_resources_list:
+        calendar = problem.get_resource_calendar(resource=resource)
+        new_calendar = np.zeros(new_horizon)
+        new_calendar[indices_in_new_calendar] = calendar
+        new_calendars[resource] = new_calendar
+
+    problem.horizon = new_horizon
+    problem.non_skill_cumulative_resources = {
+        res: convert_calendar_to_availability_intervals(
+            new_calendars[res], horizon=new_horizon
+        )
+        for res in problem.non_skill_cumulative_resources
+    }
+    problem.unary_resources_availabilities = {
+        ur: [
+            (start, end)
+            for start, end, value in convert_calendar_to_availability_intervals(
+                new_calendars[ur], horizon=new_horizon
+            )
+        ]
+        for ur in problem.unary_resources_list
+    }
+
+
+@fixture
+def update_as_preemptible_fn():
+    return enforce_as_a_preemptible_problem
