@@ -13,6 +13,9 @@ from discrete_optimization.coloring.solvers.generic_cp import (
 from discrete_optimization.coloring.transformations.to_generic import (
     ColoringToGenericSchedulingTransformation,
 )
+from discrete_optimization.generic_tools.callbacks.early_stoppers import (
+    NbIterationStopper,
+)
 from discrete_optimization.generic_tools.cp_tools import ParametersCp
 from discrete_optimization.generic_tools.do_solver import StatusSolver
 from discrete_optimization.generic_tools.hyperparameters.hyperparameter import SubBrick
@@ -49,7 +52,9 @@ def test_via_generic_scheduling(
         ColoringAutoOptalImplSolver,
     ],
 )
-def test_via_generic_allocation(problem, solver_cls, optal_preview_only):
+def test_via_generic_allocation(
+    problem, solver_cls, optal_preview_only, with_subset_nodes, with_coloring_constraint
+):
     kwargs = dict()
     check_solution = True
     if solver_cls == ColoringAutoOptalImplSolver and optal_preview_only:
@@ -80,3 +85,26 @@ def test_via_generic_allocation(problem, solver_cls, optal_preview_only):
             solver.wrapped_solver.get_current_best_internal_objective_value()
             == nb_colors_opt
         )
+
+    # warmstart
+    if (
+        solver_cls != ColoringAutoOptalImplSolver
+        and not with_subset_nodes
+        and not with_coloring_constraint
+    ):
+        solver: TransformationSolver = solver_cls(problem=problem)
+        solver.init_model()
+        dummy_solution = problem.get_dummy_solution()
+        assert problem.satisfy(dummy_solution)
+        solver.set_warm_start(dummy_solution)
+        if solver_cls == ColoringAutoCpSatImplSolver:
+            kwargs["ortools_cpsat_solver_kwargs"][
+                "fix_variables_to_their_hinted_value"
+            ] = True
+        if solver_cls == ColoringAutoCpmpyImplSolver:
+            kwargs["fix_variables_to_their_hinted_value"] = True
+        res = solver.solve(
+            parameters_cp=parameters_cp, callbacks=[NbIterationStopper(1)], **kwargs
+        )
+        sol, fit = res[0]
+        assert sol.colors == dummy_solution.colors
