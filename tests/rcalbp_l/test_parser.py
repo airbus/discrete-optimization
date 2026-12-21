@@ -9,6 +9,7 @@ from discrete_optimization.alb.rcalbp_l import get_data_available, parse_rcalbpl
 
 def test_parser():
     """Test that we can parse an RC-ALBP/L JSON file."""
+    pytest.skip("no data available for now")
     files = get_data_available()
     assert len(files) > 0, "No data files found"
 
