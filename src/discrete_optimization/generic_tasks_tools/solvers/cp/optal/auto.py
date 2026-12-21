@@ -89,7 +89,7 @@ class GenericSchedulingAutoOptalSolver(
 
     """
 
-    task_interval_variables: dict[Task, cp.IntervalVar]
+    subtask_interval_variables: dict[Task, cp.IntervalVar]
     modes_intervals: dict[Task, dict[int, cp.IntervalVar]]
     allocation_intervals: dict[Task, dict[UnaryResource, cp.IntervalVar]]
 

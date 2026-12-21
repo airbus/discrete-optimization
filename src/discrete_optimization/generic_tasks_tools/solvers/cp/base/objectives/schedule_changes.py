@@ -2,12 +2,22 @@
 #  This source code is licensed under the MIT license found in the
 #  LICENSE file in the root directory of this source tree.
 
+from discrete_optimization.generic_tasks_tools.allocation import UnaryResource
+from discrete_optimization.generic_tasks_tools.base import Task
 from discrete_optimization.generic_tasks_tools.enums import StartOrEnd
+from discrete_optimization.generic_tasks_tools.exclusions import ExclusionResource
+from discrete_optimization.generic_tasks_tools.non_renewable_resource import (
+    NonRenewableResource,
+)
 from discrete_optimization.generic_tasks_tools.objectives.schedule_changes import (
     ScheduleChangesComputer,
 )
 from discrete_optimization.generic_tasks_tools.scheduling import (
     SchedulingProblem,
+)
+from discrete_optimization.generic_tasks_tools.skill import (
+    NonSkillCumulativeResource,
+    Skill,
 )
 from discrete_optimization.generic_tasks_tools.solvers.cp.base.objectives.objective_modeler import (
     ObjectiveModelerCp,
@@ -15,8 +25,17 @@ from discrete_optimization.generic_tasks_tools.solvers.cp.base.objectives.object
 from discrete_optimization.generic_tasks_tools.solvers.cp.base.typing import LinearExpr
 
 
-class ScheduleChangesModelerCp(ObjectiveModelerCp):
-    objective_computer: ScheduleChangesComputer
+class ScheduleChangesModelerCp(
+    ObjectiveModelerCp[
+        Task,
+        UnaryResource,
+        Skill,
+        NonSkillCumulativeResource,
+        NonRenewableResource,
+        ExclusionResource,
+    ]
+):
+    objective_computer: ScheduleChangesComputer[Task]
     variables: dict
     schedule_changes_initialized: bool = False
 

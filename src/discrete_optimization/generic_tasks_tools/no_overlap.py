@@ -4,9 +4,11 @@ import logging
 
 import numpy as np
 
+from discrete_optimization.generic_tasks_tools.preemptive import (
+    SchedulingPreemptiveProblem,
+    SchedulingPreemptiveSolution,
+)
 from discrete_optimization.generic_tasks_tools.scheduling import (
-    SchedulingProblem,
-    SchedulingSolution,
     Task,
 )
 from discrete_optimization.generic_tasks_tools.utils import optional_override
@@ -14,7 +16,7 @@ from discrete_optimization.generic_tasks_tools.utils import optional_override
 logger = logging.getLogger(__name__)
 
 
-class NoOverlapProblem(SchedulingProblem[Task]):
+class NoOverlapProblem(SchedulingPreemptiveProblem[Task]):
     """Problem with no overlap between tasks:
     For example for open-shop problem, where the order of each operations
     is arbitrary, but still no overlap.
@@ -58,7 +60,7 @@ class NoOverlapProblem(SchedulingProblem[Task]):
         )
 
 
-class NoOverlapSolution(SchedulingSolution[Task]):
+class NoOverlapSolution(SchedulingPreemptiveSolution[Task]):
     """Solution for problem with precedence constraints."""
 
     problem: NoOverlapProblem[Task]
@@ -73,27 +75,28 @@ class NoOverlapSolution(SchedulingSolution[Task]):
             max_end = max(self.get_end_time(t) for t in tasks)
             cumul_use = np.zeros((max_end - min_start))
             for task in tasks:
-                st, end = self.get_start_time(task), self.get_end_time(task)
-                if end == st:
-                    continue
-                if np.max(cumul_use[(st - min_start) : (end - min_start)]) == 1:
-                    logger.debug(f"Task {task} has overlap inside {tasks}")
-                    return False
-                cumul_use[(st - min_start) : (end - min_start)] += 1
+                for st, end in self.get_subtasks_intervals(task):
+                    if end == st:
+                        continue
+                    if np.max(cumul_use[(st - min_start) : (end - min_start)]) == 1:
+                        logger.debug(f"Task {task} has overlap inside {tasks}")
+                        return False
+                    cumul_use[(st - min_start) : (end - min_start)] += 1
         return True
 
     def check_forbidden_intervals(self) -> bool:
         for task in self.get_present_tasks():
             intervals = self.problem.get_forbidden_intervals(task)
             if len(intervals) > 0:
-                start1 = self.get_start_time(task)
-                end1 = self.get_end_time(task)
-                if any(
-                    _check_intervals_intersect(start1, end1, start2, end2)
-                    for start2, end2 in intervals
-                ):
-                    logger.debug(f"Task {task} overlaps with its forbidden intervals.")
-                    return False
+                for start1, end1 in self.get_subtasks_intervals(task):
+                    if any(
+                        _check_intervals_intersect(start1, end1, start2, end2)
+                        for start2, end2 in intervals
+                    ):
+                        logger.debug(
+                            f"Task {task} overlaps with its forbidden intervals."
+                        )
+                        return False
         return True
 
 

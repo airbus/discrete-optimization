@@ -62,7 +62,9 @@ class CpmpyShopSolver(CpmpySolver):
             shape=self.problem.n_all_jobs,
             name="end",
         )
-        max_dur = self.problem.get_max_duration_of_tasks()
+        max_dur = max(
+            self.problem.get_max_duration(task=task) for task in self.problem.tasks_list
+        )
         duration = cp.intvar(
             lb=0, ub=max_dur, name="duration", shape=self.problem.n_all_jobs
         )

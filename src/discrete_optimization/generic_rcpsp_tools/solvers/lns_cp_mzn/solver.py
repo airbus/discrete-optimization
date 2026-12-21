@@ -348,7 +348,9 @@ def build_constraint_handler(rcpsp_problem: ANY_RCPSP, graph, **kwargs):
             problem=rcpsp_problem,
             basic_constraint_builder=basic_constraint_builder,
             params_list=params_list,
-            use_makespan_of_subtasks=kwargs.get("use_makespan_of_subtasks", False),
+            use_makespan_of_tasks_subset=kwargs.get(
+                "use_makespan_of_tasks_subset", False
+            ),
         )
     elif constraint_handler_type == ConstraintHandlerType.SOLUTION_REPAIR:
         if "params_list" in kwargs:
@@ -507,7 +509,7 @@ class LnsCpMznGenericRcpspSolver(LnsCpMzn, GenericRcpspSolver):
             ),
         ),
         CategoricalHyperparameter(
-            name="use_makespan_of_subtasks",
+            name="use_makespan_of_tasks_subset",
             choices=[True, False],
             default=False,
             depends_on=(

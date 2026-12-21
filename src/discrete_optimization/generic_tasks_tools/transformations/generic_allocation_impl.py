@@ -8,6 +8,7 @@ from discrete_optimization.generic_tasks_tools.allocation import (
     AllocationProblem,
     AllocationSolution,
 )
+from discrete_optimization.generic_tasks_tools.enums import AbsentValue
 from discrete_optimization.generic_tasks_tools.generic_allocation import (
     GenericAllocationProblem,
     GenericAllocationSolution,
@@ -22,6 +23,7 @@ from discrete_optimization.generic_tasks_tools.generic_allocation_impl import (
 )
 from discrete_optimization.generic_tasks_tools.generic_scheduling_utils import (
     RawSolution,
+    SubTaskVariable,
     TaskVariable,
 )
 from discrete_optimization.generic_tasks_tools.objectives.objective_computer import (
@@ -335,14 +337,17 @@ def convert_solution_from_pure_to_generic(
         raw_sol=RawSolution(
             task_variables={
                 task: TaskVariable(
-                    start=0,
-                    end=1,
-                    mode=0,
-                    is_present=solution.is_present(task),
-                    allocated={
-                        unary_resource: set()
-                        for unary_resource in solution.get_task_allocation(task)
-                    },
+                    subtasks=[
+                        SubTaskVariable(
+                            start=0,
+                            end=1,
+                            allocated={
+                                unary_resource: set()
+                                for unary_resource in solution.get_task_allocation(task)
+                            },
+                        )
+                    ],
+                    mode=0 if solution.is_present(task) else AbsentValue.ABSENT,
                 )
                 for task in generic_problem.tasks_list
             }
@@ -359,22 +364,29 @@ def convert_solution_from_specific_to_generic(
         raw_sol=RawSolution(
             task_variables={
                 task: TaskVariable(
-                    start=0,
-                    end=1,
-                    mode=solution.get_mode(task),
-                    is_present=solution.is_present(task),
-                    allocated={
-                        unary_resource: {
-                            skill
-                            for skill in generic_problem.skills_list
-                            if solution.is_skill_used(
-                                task=task,
-                                skill=skill,
-                                unary_resource=unary_resource,
-                            )
-                        }
-                        for unary_resource in solution.get_task_allocation(task)
-                    },
+                    subtasks=[
+                        SubTaskVariable(
+                            start=0,
+                            end=1,
+                            allocated={
+                                unary_resource: {
+                                    skill
+                                    for skill in generic_problem.skills_list
+                                    if solution.is_skill_used(
+                                        task=task,
+                                        skill=skill,
+                                        unary_resource=unary_resource,
+                                    )
+                                }
+                                for unary_resource in solution.get_task_allocation(
+                                    task=task
+                                )
+                            },
+                        )
+                    ],
+                    mode=solution.get_mode(task)
+                    if solution.is_present(task)
+                    else AbsentValue.ABSENT,
                 )
                 for task in generic_problem.tasks_list
             }

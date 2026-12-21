@@ -201,6 +201,7 @@ class _BinPackAutoCpImplSolver(TransformationSolver):
             solver_brick=solver_brick,
             source_problem=problem,
             params_objective_function=params_objective_function,
+            kw_for_init_only=["nb_bins"],
             **kwargs,
         )
 
@@ -214,10 +215,10 @@ class BinPackAutoCpSatImplSolver(_BinPackAutoCpImplSolver):
 class BinPackAutoCpmpyImplSolver(_BinPackAutoCpImplSolver):
     """BinPack solver using transformation to generic allocation problem + cpmpy auto."""
 
-    generic_solver_cls = BinPackGenericAutoCpSatImplSolver
+    generic_solver_cls = BinPackGenericAutoCpmpyImplSolver
 
 
 class BinPackAutoOptalImplSolver(_BinPackAutoCpImplSolver):
     """BinPack solver using transformation to generic allocation problem + optal auto."""
 
-    generic_solver_cls = BinPackGenericAutoCpSatImplSolver
+    generic_solver_cls = BinPackGenericAutoOptalImplSolver

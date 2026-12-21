@@ -96,7 +96,7 @@ def build_neighbor_random(
                     plus_delta_secondary=4000,
                 )
             ],
-            use_makespan_of_subtasks=False,
+            use_makespan_of_tasks_subset=False,
         )
     ]
     params_all = [
@@ -120,7 +120,7 @@ def build_neighbor_random(
                     constraint_max_time_to_current_solution=True,
                 )
             ],
-            use_makespan_of_subtasks=False,
+            use_makespan_of_tasks_subset=False,
         )
         for p in [
             Params(fraction_to_fix=0.9, minus_delta=1, plus_delta=1),
@@ -174,7 +174,7 @@ def build_neighbor_random(
                     constraint_max_time_to_current_solution=False,
                 )
             ],
-            use_makespan_of_subtasks=False,
+            use_makespan_of_tasks_subset=False,
         )
         for p in [
             Params(fraction_to_fix=0.9, minus_delta=1, plus_delta=1),
@@ -207,7 +207,7 @@ def build_neighbor_random(
                     constraint_max_time_to_current_solution=False,
                 )
             ],
-            use_makespan_of_subtasks=False,
+            use_makespan_of_tasks_subset=False,
         )
         for p in [Params(fraction_to_fix=1.0, minus_delta=0, plus_delta=0)]
     ]
@@ -232,7 +232,7 @@ def build_neighbor_random(
                     constraint_max_time_to_current_solution=False,
                 )
             ],
-            use_makespan_of_subtasks=False,
+            use_makespan_of_tasks_subset=False,
         )
         for p in [
             Params(fraction_to_fix=0.9, minus_delta=12, plus_delta=12),
@@ -267,7 +267,7 @@ def build_neighbor_random(
                     constraint_max_time_to_current_solution=False,
                 )
             ],
-            use_makespan_of_subtasks=False,
+            use_makespan_of_tasks_subset=False,
         )
         for p in [Params(0.0, 4000, 4000)]
     ]
@@ -325,7 +325,7 @@ def build_constraint_handler_cut_part(rcpsp_problem: ANY_RCPSP, graph=None, **kw
         problem=rcpsp_problem,
         basic_constraint_builder=basic_constraint_builder,
         params_list=params_list,
-        use_makespan_of_subtasks=kwargs.get("use_makespan_of_subtasks", False),
+        use_makespan_of_tasks_subset=kwargs.get("use_makespan_of_tasks_subset", False),
         objective_subproblem=kwargs.get(
             "objective_subproblem", ObjectiveSubproblem.GLOBAL_MAKESPAN
         ),
@@ -362,7 +362,7 @@ def build_basic_random_constraint_handler(rcpsp_problem: ANY_RCPSP, graph, **kwa
                 )
             ],
         ),
-        use_makespan_of_subtasks=kwargs.get("use_makespan_of_subtasks", True),
+        use_makespan_of_tasks_subset=kwargs.get("use_makespan_of_tasks_subset", True),
         objective_subproblem=kwargs.get(
             "objective_subproblem", ObjectiveSubproblem.GLOBAL_MAKESPAN
         ),
@@ -394,7 +394,7 @@ def build_basic_time_window_constraint_handler(
                 )
             ],
         ),
-        use_makespan_of_subtasks=kwargs.get("use_makespan_of_subtasks", True),
+        use_makespan_of_tasks_subset=kwargs.get("use_makespan_of_tasks_subset", True),
         objective_subproblem=kwargs.get(
             "objective_subproblem", ObjectiveSubproblem.GLOBAL_MAKESPAN
         ),
@@ -424,7 +424,7 @@ def build_basic_random_and_neighbor(rcpsp_problem: ANY_RCPSP, graph, **kwargs):
                 )
             ],
         ),
-        use_makespan_of_subtasks=kwargs.get("use_makespan_of_subtasks", True),
+        use_makespan_of_tasks_subset=kwargs.get("use_makespan_of_tasks_subset", True),
         objective_subproblem=kwargs.get(
             "objective_subproblem", ObjectiveSubproblem.GLOBAL_MAKESPAN
         ),
@@ -575,7 +575,7 @@ def random_neigh(rcpsp_problem, fraction_subproblem: float = 0.35, **kwargs):
         ),
         preemptive=kwargs.get("preemptive", rcpsp_problem.is_preemptive()),
         multiskill=kwargs.get("multiskill", rcpsp_problem.is_multiskill()),
-        use_makespan_of_subtasks=kwargs.get("use_makespan_of_subtasks", False),
+        use_makespan_of_tasks_subset=kwargs.get("use_makespan_of_tasks_subset", False),
         objective_subproblem=kwargs.get(
             "objective_subproblem", ObjectiveSubproblem.GLOBAL_MAKESPAN
         ),
@@ -603,7 +603,7 @@ def time_window_neigh(rcpsp_problem, **kwargs):
         ),
         preemptive=kwargs.get("preemptive", rcpsp_problem.is_preemptive()),
         multiskill=kwargs.get("multiskill", rcpsp_problem.is_multiskill()),
-        use_makespan_of_subtasks=kwargs.get("use_makespan_of_subtasks", False),
+        use_makespan_of_tasks_subset=kwargs.get("use_makespan_of_tasks_subset", False),
         objective_subproblem=kwargs.get(
             "objective_subproblem", ObjectiveSubproblem.GLOBAL_MAKESPAN
         ),
@@ -644,7 +644,7 @@ def constraint_neigh(rcpsp_problem, fraction_subproblem: float = 0.35, **kwargs)
                 )
             ],
         ),
-        use_makespan_of_subtasks=kwargs.get("use_makespan_of_subtasks", False),
+        use_makespan_of_tasks_subset=kwargs.get("use_makespan_of_tasks_subset", False),
         objective_subproblem=kwargs.get(
             "objective_subproblem", ObjectiveSubproblem.GLOBAL_MAKESPAN
         ),
@@ -670,7 +670,7 @@ def cut_parts(rcpsp_problem, nb_cut_part=4, **kwargs):
                 )
             ],
         ),
-        use_makespan_of_subtasks=kwargs.get("use_makespan_of_subtasks", False),
+        use_makespan_of_tasks_subset=kwargs.get("use_makespan_of_tasks_subset", False),
         objective_subproblem=kwargs.get(
             "objective_subproblem", ObjectiveSubproblem.GLOBAL_MAKESPAN
         ),

@@ -143,13 +143,13 @@ def test_objectives():
     solver.init_model()
     p = ParametersCp.default()
 
-    subtasks = {(0, 0), (2, 2)}
-    # max end time subtasks
-    objective = solver.get_subtasks_makespan_variable(subtasks)
+    tasks_subset = {(0, 0), (2, 2)}
+    # max end time tasks_subset
+    objective = solver.get_tasks_subset_makespan_variable(tasks_subset)
     solver.minimize_variable(objective)
     sol, _ = solver.solve(callbacks=[NbIterationStopper(nb_iteration_max=1)])[-1]
     assert solver.solver.ObjectiveValue() == max(
-        sol.get_end_time(task) for task in subtasks
+        sol.get_end_time(task) for task in tasks_subset
     )
 
 

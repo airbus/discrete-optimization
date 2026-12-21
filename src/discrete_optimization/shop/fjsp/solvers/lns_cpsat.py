@@ -29,10 +29,10 @@ class NeighborBuilderSubPart:
         self.keys = self.problem.tasks_list
         self.set_keys = set(self.keys)
 
-    def find_subtasks(
+    def find_tasks_subset(
         self,
         current_solution: FJobShopSolution,
-        subtasks: Optional[set[Hashable]] = None,
+        tasks_subset: Optional[set[Hashable]] = None,
     ) -> tuple[set[tuple[int, int]], set[tuple[int, int]]]:
         nb_job_sub = math.ceil(self.problem.n_all_jobs / self.nb_cut_part)
         task_of_interest = sorted(
@@ -42,12 +42,12 @@ class NeighborBuilderSubPart:
             self.current_sub_part * nb_job_sub : (self.current_sub_part + 1)
             * nb_job_sub
         ]
-        if subtasks is None:
-            subtasks = task_of_interest
+        if tasks_subset is None:
+            tasks_subset = task_of_interest
         else:
-            subtasks.update(task_of_interest)
+            tasks_subset.update(task_of_interest)
         self.current_sub_part = (self.current_sub_part + 1) % self.nb_cut_part
-        return subtasks, self.set_keys.difference(subtasks)
+        return tasks_subset, self.set_keys.difference(tasks_subset)
 
 
 class FjspConstraintHandler(OrtoolsCpSatConstraintHandler):
@@ -131,7 +131,7 @@ class NeighFjspConstraintHandler(OrtoolsCpSatConstraintHandler):
         sol, _ = result_storage[-1]
         sol: FJobShopSolution
         makespan = sol.get_max_end_time()
-        keys_part, keys = self.neighbor_builder.find_subtasks(current_solution=sol)
+        keys_part, keys = self.neighbor_builder.find_tasks_subset(current_solution=sol)
         constraints = []
         for k in keys:
             st, end = sol.get_start_time(k), sol.get_end_time(k)

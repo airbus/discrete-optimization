@@ -13,6 +13,7 @@ from discrete_optimization.generic_tasks_tools.solvers.cp.base.typing import CpV
 from discrete_optimization.generic_tasks_tools.solvers.cp.cpsat.auto import (
     GenericSchedulingAutoCpSatSolver,
 )
+from discrete_optimization.generic_tasks_tools.solvers.cp.utils import is_a_trivial_zero
 from discrete_optimization.generic_tools.hyperparameters.hyperparameter import (
     CategoricalHyperparameter,
 )
@@ -151,9 +152,17 @@ class CpSatMultiskillRcpspSolver(
                     # (impossible in cpsat)
                     # the constraint is correct in single mode
                     self.problem.get_task_mode_duration(task=task, mode=1)
-                    * is_present_task_worker[emp]
-                    for task, is_present_task_worker in self.allocation_is_present.items()
-                    if emp in is_present_task_worker
+                    * is_allocated
+                    for task in self.problem.tasks_list
+                    for worker in self.problem.unary_resources_list
+                    if not is_a_trivial_zero(
+                        (
+                            is_allocated
+                            := self.get_task_unary_resource_is_present_variable(
+                                task=task, unary_resource=worker
+                            )
+                        )
+                    )
                 ]
             )
         max_workload = self.cp_model.new_int_var(
@@ -176,6 +185,13 @@ class CpSatMultiskillRcpspSolver(
             int(10 * self.problem.employees[worker].salary)
             * is_allocated
             * self.duration_variables[task]
-            for task, is_allocated_vars in self.allocation_is_present.items()
-            for worker, is_allocated in is_allocated_vars.items()
+            for task in self.problem.tasks_list
+            for worker in self.problem.unary_resources_list
+            if not is_a_trivial_zero(
+                (
+                    is_allocated := self.get_task_unary_resource_is_present_variable(
+                        task=task, unary_resource=worker
+                    )
+                )
+            )
         )

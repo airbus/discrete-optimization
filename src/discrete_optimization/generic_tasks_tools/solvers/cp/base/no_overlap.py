@@ -5,12 +5,12 @@ from discrete_optimization.generic_tasks_tools.base import Task
 from discrete_optimization.generic_tasks_tools.no_overlap import (
     NoOverlapProblem,
 )
-from discrete_optimization.generic_tasks_tools.solvers.cp.base.scheduling import (
-    SchedulingCpSolver,
+from discrete_optimization.generic_tasks_tools.solvers.cp.base.preemptive import (
+    SchedulingPreemptiveCpSolver,
 )
 
 
-class NoOverlapCpSolver(SchedulingCpSolver[Task]):
+class NoOverlapCpSolver(SchedulingPreemptiveCpSolver[Task]):
     """Mixin for cp solvers dealing with scheduling problems
     with no overlap constraint between set of tasks"""
 
@@ -19,7 +19,11 @@ class NoOverlapCpSolver(SchedulingCpSolver[Task]):
     def create_no_overlap_constraints(self):
         """Add no overlap constraints to cp model."""
         for tasks in self.problem.get_no_overlap():
-            intervals = [self.get_task_interval(task) for task in tasks]
+            intervals = [
+                self.get_subtask_interval(task=task, i_subtask=i_subtask)
+                for task in tasks
+                for i_subtask in range(self.problem.get_nb_max_subtasks(task))
+            ]
             self.add_no_overlap(intervals)
 
     def create_forbidden_intervals_constraints(self):
@@ -27,7 +31,10 @@ class NoOverlapCpSolver(SchedulingCpSolver[Task]):
             intervals = self.problem.get_forbidden_intervals(task)
             if len(intervals) > 0:
                 self.add_no_overlap(
-                    [self.get_task_interval(task)]
+                    [
+                        self.get_subtask_interval(task=task, i_subtask=i_subtask)
+                        for i_subtask in range(self.problem.get_nb_max_subtasks(task))
+                    ]
                     + [
                         self.create_interval_var(
                             start=start, duration=end - start, name=""

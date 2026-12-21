@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from typing import Generic
 
 from discrete_optimization.generic_tasks_tools.allocation import (
-    MultiModeAllocationSolution,
+    MultimodeAllocationSolution,
     UnaryResource,
 )
 from discrete_optimization.generic_tasks_tools.base import Task
@@ -397,7 +397,7 @@ class TaskAllocatedEntity(SchedulingEntity[Task], Generic[Task, UnaryResource]):
             return AbsentValue.ABSENT
         return solution.get_end_time(self.task)
 
-    def is_active(self, solution: MultiModeAllocationSolution) -> bool:
+    def is_active(self, solution: MultimodeAllocationSolution) -> bool:
         if not solution.is_present(self.task):
             return False
         return solution.is_allocated(self.task, self.unary_resource)

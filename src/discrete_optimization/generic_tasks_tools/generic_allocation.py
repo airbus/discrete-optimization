@@ -9,9 +9,6 @@ from discrete_optimization.generic_tasks_tools.allocation import (
     UnaryResource,
 )
 from discrete_optimization.generic_tasks_tools.base import Task
-from discrete_optimization.generic_tasks_tools.enums import (
-    AbsentValue,
-)
 from discrete_optimization.generic_tasks_tools.exclusions import (
     ExclusionResource,
 )
@@ -108,6 +105,7 @@ class GenericAllocationProblem(
     def satisfy_partial(
         self,
         variable: "GenericSchedulingSolution",
+        *,
         non_renewable_capacity: bool = True,
         skill: bool = True,
         allocation: bool = True,
@@ -123,6 +121,7 @@ class GenericAllocationProblem(
 
         """
         duration = False
+        preemption = False
         calendar = False
         precedence = False
         time_lags = False
@@ -135,6 +134,7 @@ class GenericAllocationProblem(
             variable=variable,
             calendar=calendar,
             duration=duration,
+            preemption=preemption,
             non_renewable_capacity=non_renewable_capacity,
             skill=skill,
             allocation=allocation,
@@ -179,8 +179,5 @@ class GenericAllocationSolution(
         ExclusionResource,
     ]
 
-    def get_start_time(self, task: Task) -> int | AbsentValue:
-        return 0
-
-    def get_end_time(self, task: Task) -> int | AbsentValue:
-        return 1
+    def get_subtasks_intervals(self, task: Task) -> list[tuple[int, int]]:
+        return [(0, 1)]

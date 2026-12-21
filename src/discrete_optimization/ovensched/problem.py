@@ -13,7 +13,9 @@ import numpy as np
 from discrete_optimization.generic_tasks_tools.allocation import (
     AllocationSolution,
     NoUnaryResource,
-    WithoutAllocationProblem,
+)
+from discrete_optimization.generic_tasks_tools.allocation_preemptive import (
+    WithoutAllocationPreemptiveProblem,
 )
 from discrete_optimization.generic_tasks_tools.batching import (
     BatchingProblem,
@@ -280,7 +282,7 @@ class OvenSchedulingProblem(
     ],
     SinglemodeProblem[Task],
     WithoutNonRenewableResourceProblem[Task, NoUnaryResource],
-    WithoutAllocationProblem[Task],
+    WithoutAllocationPreemptiveProblem[Task],
     WithoutPrecedenceProblem[Task],
     BatchingProblem[Task],
 ):

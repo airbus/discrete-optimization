@@ -91,6 +91,7 @@ class TransformationSolver(SolverDO, WarmstartMixin, WarmstartFromPreviousRunMix
         target_problem: Optional[Problem] = None,
         problem: Optional[Problem] = None,  # Alias for source_problem (SolverDO compat)
         params_objective_function: Optional[ParamsObjectiveFunction] = None,
+        kw_for_init_only: Optional[list[str]] = None,
         **kwargs: Any,
     ):
         """Initialize transformation solver.
@@ -102,12 +103,20 @@ class TransformationSolver(SolverDO, WarmstartMixin, WarmstartFromPreviousRunMix
             target_problem: Target problem (P2) - optional, computed if not provided
             problem: Alias for source_problem (for SolverDO/SequentialMetasolver compatibility)
             params_objective_function: Objective function params for SOURCE problem (P1)
+            kw_for_init_only : list of kwargs in solver_brick to use only to init the wrapped solver
+                (and not to use for `solve()` method).
             **kwargs: Additional arguments
 
         Raises:
             ValueError: If source_problem not provided
 
         """
+        # Default args
+        if kw_for_init_only is None:
+            self.kw_for_init_only = []
+        else:
+            self.kw_for_init_only = kw_for_init_only
+
         # Determine source problem (accept either source_problem or problem)
         if source_problem is not None and problem is not None:
             if source_problem != problem:
@@ -174,7 +183,13 @@ class TransformationSolver(SolverDO, WarmstartMixin, WarmstartFromPreviousRunMix
 
         # Solve in transformed space
         merged_kwargs = dict(callbacks=callbacks, **kwargs)
-        merged_kwargs.update(self.solver_brick.kwargs)
+        merged_kwargs.update(
+            {
+                k: v
+                for k, v in self.solver_brick.kwargs.items()
+                if k not in self.kw_for_init_only
+            }
+        )
         target_result = self.wrapped_solver.solve(**merged_kwargs)
 
         # Back-transform all solutions

@@ -4,7 +4,11 @@
 from abc import abstractmethod
 from typing import Generic, Optional, TypeVar
 
-from discrete_optimization.generic_tasks_tools.enums import MinOrMax, StartOrEnd
+from discrete_optimization.generic_tasks_tools.enums import (
+    AbsentValue,
+    MinOrMax,
+    StartOrEnd,
+)
 from discrete_optimization.generic_tasks_tools.generic_scheduling import (
     GenericSchedulingProblem,
     GenericSchedulingSolution,
@@ -24,6 +28,7 @@ from discrete_optimization.generic_tasks_tools.generic_scheduling_impl import (
 )
 from discrete_optimization.generic_tasks_tools.generic_scheduling_utils import (
     RawSolution,
+    SubTaskVariable,
     TaskVariable,
 )
 from discrete_optimization.generic_tasks_tools.objectives.objective_computer import (
@@ -119,6 +124,18 @@ class ToGenericSchedulingImpl(
             resources_consumption,
             resources_consumption_dependent,
         ) = extract_resource_consumptions(source_problem)
+        nb_max_preemptions = {
+            task: source_problem.get_nb_max_preemptions(task)
+            for task in source_problem.tasks_list
+        }
+        min_duration_per_subtask = {
+            task: source_problem.get_min_duration_per_subtask(task)
+            for task in source_problem.tasks_list
+        }
+        min_timelag_between_subtasks = {
+            task: source_problem.get_min_timelag_between_subtasks(task)
+            for task in source_problem.tasks_list
+        }
         successors: dict[Task, set[Task]] = {
             k: set(v) for k, v in source_problem.get_precedence_constraints().items()
         }
@@ -295,6 +312,9 @@ class ToGenericSchedulingImpl(
         return GenericSchedulingImplProblem(
             horizon=horizon,
             durations_per_mode=durations_per_mode,
+            nb_max_preemptions=nb_max_preemptions,
+            min_duration_per_subtask=min_duration_per_subtask,
+            min_timelag_between_subtasks=min_timelag_between_subtasks,
             resource_consumptions=resources_consumption,
             resource_consumptions_dependent=resources_consumption_dependent,
             successors=successors,
@@ -612,22 +632,33 @@ def convert_solution_from_specific_to_generic(
         raw_sol=RawSolution(
             task_variables={
                 task: TaskVariable(
-                    start=solution.get_start_time(task),
-                    end=solution.get_end_time(task),
-                    mode=solution.get_mode(task),
-                    is_present=solution.is_present(task),
-                    allocated={
-                        unary_resource: {
-                            skill
-                            for skill in generic_problem.skills_list
-                            if solution.is_skill_used(
-                                task=task,
-                                skill=skill,
-                                unary_resource=unary_resource,
-                            )
-                        }
-                        for unary_resource in solution.get_task_allocation(task)
-                    },
+                    mode=AbsentValue.ABSENT
+                    if not solution.is_present(task)
+                    else solution.get_mode(task),
+                    subtasks=[
+                        SubTaskVariable(
+                            start=start,
+                            end=end,
+                            allocated={
+                                unary_resource: {
+                                    skill
+                                    for skill in generic_problem.skills_list
+                                    if solution.is_skill_used(
+                                        task=task,
+                                        skill=skill,
+                                        unary_resource=unary_resource,
+                                        i_subtask=i_subtask,
+                                    )
+                                }
+                                for unary_resource in solution.get_subtask_allocation(
+                                    task=task, i_subtask=i_subtask
+                                )
+                            },
+                        )
+                        for i_subtask, (start, end) in enumerate(
+                            solution.get_subtasks_intervals(task)
+                        )
+                    ],
                 )
                 for task in generic_problem.tasks_list
             }

@@ -224,7 +224,7 @@ def plot_resource_individual_gantt_preemptive(
     rcpsp_sol: PreemptiveMultiskillRcpspSolution,
     title_figure="",
     name_task=None,
-    subtasks=None,
+    tasks_subset=None,
     fig=None,
     ax=None,
     current_t=None,
@@ -249,8 +249,8 @@ def plot_resource_individual_gantt_preemptive(
         name_task = {}
         for t in rcpsp_problem.mode_details:
             name_task[t] = str(t)
-    if subtasks is None:
-        subtasks = set(rcpsp_problem.tasks_list)
+    if tasks_subset is None:
+        tasks_subset = set(rcpsp_problem.tasks_list)
     if fig is None or ax is None:
         fig, ax = plt.subplots(1, figsize=(12, 6))
         fig.suptitle(title_figure)
@@ -262,7 +262,7 @@ def plot_resource_individual_gantt_preemptive(
         for boxe in array_ressource_usage[sorted_employees[i]]["boxes_time"]:
             polygon = Polygon([(b[1], b[0]) for b in boxe])
             activity = boxe[0][2]
-            if activity not in subtasks:
+            if activity not in tasks_subset:
                 continue
             x, y = polygon.exterior.xy
             ax.plot(x, y, zorder=-1, color="b")
@@ -310,7 +310,7 @@ def plot_resource_individual_gantt_preemptive(
 def plot_task_gantt(
     rcpsp_problem: MultiskillRcpspProblem,
     rcpsp_sol: MultiskillRcpspSolution,
-    subtasks=None,
+    tasks_subset=None,
     fig=None,
     ax=None,
     x_lim=None,
@@ -324,9 +324,9 @@ def plot_task_gantt(
         ax.set_title("Gantt Task")
     else:
         ax.set_title(title)
-    if subtasks is None:
-        subtasks = set(rcpsp_problem.tasks_list)
-    tasks = [t for t in rcpsp_problem.tasks_list if t in subtasks]
+    if tasks_subset is None:
+        tasks_subset = set(rcpsp_problem.tasks_list)
+    tasks = [t for t in rcpsp_problem.tasks_list if t in tasks_subset]
     nb_task = len(tasks)
     sorted_task_by_start = sorted(
         tasks,

@@ -393,7 +393,7 @@ class RcpspConstraintHandlerToulbar(ConstraintHandler):
             result_storage_last_iteration=result_storage_last_iteration,
         )
         ms = sol.get_start_time(self.problem.sink_task)
-        tasks_1, tasks_2 = self.neighbors.find_subtasks(current_solution=sol)
+        tasks_1, tasks_2 = self.neighbors.find_tasks_subset(current_solution=sol)
         solver.model.CFN.timer(100)
         try:
             for t in tasks_1:

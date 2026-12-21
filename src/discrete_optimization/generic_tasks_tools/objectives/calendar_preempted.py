@@ -45,6 +45,8 @@ class CalendarPreemptedComputer(
         for task in self.problem.tasks_list:
             if not solution.is_present(task):
                 continue
+            if solution.get_nb_subtasks(task) > 1:
+                continue
             dur = solution.get_end_time(task=task) - solution.get_start_time(task=task)
             mode = solution.get_mode(task=task)
             nominal_duration = self.problem.get_task_mode_duration(task=task, mode=mode)

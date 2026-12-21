@@ -1,21 +1,39 @@
 #  Copyright (c) 2026 AIRBUS and its affiliates.
 #  This source code is licensed under the MIT license found in the
 #  LICENSE file in the root directory of this source tree.
-from typing import Generic
 
+from discrete_optimization.generic_tasks_tools.allocation import UnaryResource
+from discrete_optimization.generic_tasks_tools.base import Task
 from discrete_optimization.generic_tasks_tools.entities import SchedulingEntity
 from discrete_optimization.generic_tasks_tools.enums import StartOrEnd
+from discrete_optimization.generic_tasks_tools.exclusions import ExclusionResource
+from discrete_optimization.generic_tasks_tools.non_renewable_resource import (
+    NonRenewableResource,
+)
 from discrete_optimization.generic_tasks_tools.objectives.weighted_sum_start_or_end import (
     WeightedSumStartEndObjectiveComputer,
 )
 from discrete_optimization.generic_tasks_tools.scheduling import Task
+from discrete_optimization.generic_tasks_tools.skill import (
+    NonSkillCumulativeResource,
+    Skill,
+)
 from discrete_optimization.generic_tasks_tools.solvers.cp.base.objectives.objective_modeler import (
     ObjectiveModelerCp,
 )
 from discrete_optimization.generic_tasks_tools.solvers.cp.base.typing import LinearExpr
 
 
-class WeightedSumStartEndModelerCp(ObjectiveModelerCp, Generic[Task]):
+class WeightedSumStartEndModelerCp(
+    ObjectiveModelerCp[
+        Task,
+        UnaryResource,
+        Skill,
+        NonSkillCumulativeResource,
+        NonRenewableResource,
+        ExclusionResource,
+    ]
+):
     """CP modeler for weighted sum of task/entity start and end times.
 
     Computes: sum(weight[task/entity][start_or_end] * time_variable)

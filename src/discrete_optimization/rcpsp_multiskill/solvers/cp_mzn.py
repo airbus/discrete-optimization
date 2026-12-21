@@ -166,8 +166,10 @@ def add_fake_task_cp_data(
 
 def _log_minzinc_result(_output_item: Optional[str] = None, **kwargs: Any) -> None:
     logger.debug(f"One solution {kwargs['objective']}")
-    if "nb_preemption_subtasks" in kwargs:
-        logger.debug(("nb_preemption_subtasks", kwargs["nb_preemption_subtasks"]))
+    if "nb_preemption_tasks_subset" in kwargs:
+        logger.debug(
+            ("nb_preemption_tasks_subset", kwargs["nb_preemption_tasks_subset"])
+        )
     if "nb_small_tasks" in kwargs:
         logger.debug(("nb_small_tasks", kwargs["nb_small_tasks"]))
     if "res_load" in kwargs:
@@ -387,8 +389,8 @@ class CpMultiskillRcpspSolver(MinizincCpSolver):
         s = "constraint s[" + str(ind) + "]==objective;\n"
         return [s]
 
-    def constraint_sum_of_ending_time(self, set_subtasks: set[Hashable]):
-        indexes = [self.index_in_minizinc[s] for s in set_subtasks]
+    def constraint_sum_of_ending_time(self, tasks_subset: set[Hashable]):
+        indexes = [self.index_in_minizinc[s] for s in tasks_subset]
         s = (
             """int: nb_indexes="""
             + str(len(indexes))
@@ -400,8 +402,8 @@ class CpMultiskillRcpspSolver(MinizincCpSolver):
         )
         return [s]
 
-    def constraint_sum_of_starting_time(self, set_subtasks: set[Hashable]):
-        indexes = [self.index_in_minizinc[s] for s in set_subtasks]
+    def constraint_sum_of_starting_time(self, tasks_subset: set[Hashable]):
+        indexes = [self.index_in_minizinc[s] for s in tasks_subset]
         s = (
             """int: nb_indexes="""
             + str(len(indexes))
@@ -876,9 +878,9 @@ class CpPreemptiveMultiskillRcpspSolver(MinizincCpSolver):
         )
         return [s]
 
-    def constraint_sum_of_ending_time(self, set_subtasks: set[Hashable]):
-        indexes = [self.index_in_minizinc[s] for s in set_subtasks]
-        weights = [10 if s == self.problem.sink_task else 1 for s in set_subtasks]
+    def constraint_sum_of_ending_time(self, tasks_subset: set[Hashable]):
+        indexes = [self.index_in_minizinc[s] for s in tasks_subset]
+        weights = [10 if s == self.problem.sink_task else 1 for s in tasks_subset]
         s = (
             """int: nb_indexes="""
             + str(len(indexes))
@@ -893,9 +895,9 @@ class CpPreemptiveMultiskillRcpspSolver(MinizincCpSolver):
         )
         return [s]
 
-    def constraint_sum_of_starting_time(self, set_subtasks: set[Hashable]):
-        indexes = [self.index_in_minizinc[s] for s in set_subtasks]
-        weights = [10 if s == self.problem.sink_task else 1 for s in set_subtasks]
+    def constraint_sum_of_starting_time(self, tasks_subset: set[Hashable]):
+        indexes = [self.index_in_minizinc[s] for s in tasks_subset]
+        weights = [10 if s == self.problem.sink_task else 1 for s in tasks_subset]
 
         s = (
             """int: nb_indexes="""
@@ -915,7 +917,9 @@ class CpPreemptiveMultiskillRcpspSolver(MinizincCpSolver):
         model_type = "ms_rcpsp_preemptive"
         model = Model(files_mzn[model_type])
         exact_skills_need = args.get("exact_skills_need", False)
-        strictly_disjunctive_subtasks = args.get("strictly_disjunctive_subtasks", True)
+        strictly_disjunctive_tasks_subset = args.get(
+            "strictly_disjunctive_tasks_subset", True
+        )
         fake_tasks = args.get(
             "fake_tasks", True
         )  # to modelize varying quantity of resource.
@@ -945,7 +949,7 @@ class CpPreemptiveMultiskillRcpspSolver(MinizincCpSolver):
         )
         keys += ["add_calendar_constraint_unit"]
         instance["unit_usage_preemptive"] = args.get("unit_usage_preemptive", False)
-        instance["strictly_disjunctive"] = strictly_disjunctive_subtasks
+        instance["strictly_disjunctive"] = strictly_disjunctive_tasks_subset
         self.unit_usage_preemptive = instance["unit_usage_preemptive"]
         keys += ["unit_usage_preemptive"]
         instance["one_ressource_per_task"] = self.one_ressource_per_task
@@ -1224,7 +1228,9 @@ class CpPartialPreemptiveMultiskillRcpspSolver(CpPreemptiveMultiskillRcpspSolver
         include_constraint_on_start_value = args.get(
             "include_constraint_on_start_value", False
         )
-        strictly_disjunctive_subtasks = args.get("strictly_disjunctive_subtasks", True)
+        strictly_disjunctive_tasks_subset = args.get(
+            "strictly_disjunctive_tasks_subset", True
+        )
         solver = Solver.lookup(find_right_minizinc_solver_name(self.cp_solver_name))
         resources_list = self.problem.resources_list
         self.resources_index = resources_list
@@ -1244,7 +1250,7 @@ class CpPartialPreemptiveMultiskillRcpspSolver(CpPreemptiveMultiskillRcpspSolver
                 for t in self.problem.tasks_list
             ],
         )
-        instance["strictly_disjunctive"] = strictly_disjunctive_subtasks
+        instance["strictly_disjunctive"] = strictly_disjunctive_tasks_subset
         keys += ["possibly_preemptive"]
         instance["max_preempted"] = args.get(
             "max_preempted", min(self.problem.n_jobs_non_dummy, 5)

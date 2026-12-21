@@ -76,7 +76,7 @@ class EntityIntervalsMixin(
         self._entity_active = {}
 
     def get_entity_interval(self, entity: SchedulingEntity):
-        if entity not in self._starts_entity:
+        if entity not in self._intervals_entity:
             self.define_start_and_end_var_and_constraint(entity)
         return self._intervals_entity[entity]
 
@@ -188,7 +188,7 @@ class EntityIntervalsMixin(
                     )
         elif isinstance(entity, ModuloTaskEntity):
             modulo = entity.modulo_value
-            return 0, modulo - 1, 0, self.problem.get_makespan_lower_bound()
+            return 0, modulo - 1, 0, self.problem.get_makespan_tighter_upper_bound()
         elif isinstance(entity, MultiplyTaskEntity):
             lbs = self.problem.get_task_start_or_end_lower_bound(
                 entity.task, StartOrEnd.START
@@ -414,7 +414,11 @@ class EntityIntervalsMixin(
         )
         self._durations_entity[entity] = self.get_duration_variable(task)
         is_present = self._get_entity_is_active_var(entity)
-        if isinstance(is_present, int) and is_present == 1:
+        if (
+            isinstance(is_present, int)
+            and is_present == 1
+            and self.problem.get_nb_max_subtasks(task) == 1
+        ):
             self._intervals_entity[entity] = self.get_task_interval(task)
         else:
             self._intervals_entity[entity] = self.create_interval_var(

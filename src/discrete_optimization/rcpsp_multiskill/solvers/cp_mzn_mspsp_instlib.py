@@ -44,8 +44,10 @@ files_mzn = {
 
 def _log_minzinc_result(_output_item: Optional[str] = None, **kwargs: Any) -> None:
     logger.debug(f"One solution {kwargs['objective']}")
-    if "nb_preemption_subtasks" in kwargs:
-        logger.debug(("nb_preemption_subtasks", kwargs["nb_preemption_subtasks"]))
+    if "nb_preemption_tasks_subset" in kwargs:
+        logger.debug(
+            ("nb_preemption_tasks_subset", kwargs["nb_preemption_tasks_subset"])
+        )
     if "nb_small_tasks" in kwargs:
         logger.debug(("nb_small_tasks", kwargs["nb_small_tasks"]))
     keys = [k for k in kwargs if "penalty" in k]
@@ -279,9 +281,9 @@ class CpMspspMznMultiskillRcpspSolver(MinizincCpSolver):
             ]
         return s
 
-    def constraint_sum_of_ending_time(self, set_subtasks: set[Hashable]):
-        indexes = [self.index_in_minizinc[s] for s in set_subtasks]
-        weights = [10 if s == self.problem.sink_task else 1 for s in set_subtasks]
+    def constraint_sum_of_ending_time(self, tasks_subset: set[Hashable]):
+        indexes = [self.index_in_minizinc[s] for s in tasks_subset]
+        weights = [10 if s == self.problem.sink_task else 1 for s in tasks_subset]
         s = (
             """int: nb_indexes="""
             + str(len(indexes))
@@ -296,9 +298,9 @@ class CpMspspMznMultiskillRcpspSolver(MinizincCpSolver):
         )
         return [s]
 
-    def constraint_sum_of_starting_time(self, set_subtasks: set[Hashable]):
-        indexes = [self.index_in_minizinc[s] for s in set_subtasks]
-        weights = [10 if s == self.problem.sink_task else 1 for s in set_subtasks]
+    def constraint_sum_of_starting_time(self, tasks_subset: set[Hashable]):
+        indexes = [self.index_in_minizinc[s] for s in tasks_subset]
+        weights = [10 if s == self.problem.sink_task else 1 for s in tasks_subset]
         s = (
             """int: nb_indexes="""
             + str(len(indexes))

@@ -91,7 +91,9 @@ class GenericSchedulingAutoCpImplSolver(
         self,
         new_horizon: Optional[int] = None,
         tasks_bounds: Optional[dict[Task, tuple[int, int, int, int]]] = None,
+        subtasks_bounds: Optional[dict[Task, list[tuple[int, int, int, int]]]] = None,
         use_cpm_for_task_bounds: Optional[bool] = None,
+        use_cpm_for_subtask_bounds: Optional[bool] = None,
         avoid_interval_optional_for_unary_resources: Optional[bool] = None,
         avoid_interval_optional_for_cumulative_resources: Optional[bool] = None,
         duplicate_start_var_per_mode: Optional[bool] = None,
@@ -136,7 +138,9 @@ class GenericSchedulingAutoCpImplSolver(
 
         super().init_model(
             tasks_bounds=tasks_bounds,
+            subtasks_bounds=subtasks_bounds,
             use_cpm_for_task_bounds=use_cpm_for_task_bounds,
+            use_cpm_for_subtask_bounds=use_cpm_for_subtask_bounds,
             avoid_interval_optional_for_unary_resources=avoid_interval_optional_for_unary_resources,
             avoid_interval_optional_for_cumulative_resources=avoid_interval_optional_for_cumulative_resources,
             duplicate_start_var_per_mode=duplicate_start_var_per_mode,

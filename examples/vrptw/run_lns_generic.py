@@ -58,10 +58,10 @@ class NeighborBuilderVrpTw(NeighborBuilder[Task]):
         self.problem = problem
         self.fraction_vehicle = fraction_vehicle
 
-    def find_subtasks(
+    def find_tasks_subset(
         self,
         current_solution: TasksSolution[Task],
-        subtasks: Optional[set[Task]] = None,
+        tasks_subset: Optional[set[Task]] = None,
     ) -> tuple[set[Task], set[Task]]:
         solution: VRPTWSolution = current_solution
         vehicle_used = [

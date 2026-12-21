@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Container
 from dataclasses import dataclass, field
 from typing import Any, Generic
@@ -15,27 +16,61 @@ from discrete_optimization.generic_tasks_tools.skill import Skill
 
 
 @dataclass
+class SubTaskVariable(Generic[UnaryResource, Skill]):
+    """Subtask characteristic in a generic preemptive scheduling solution."""
+
+    start: int
+    end: int
+    allocated: dict[UnaryResource, set[Skill]] = field(
+        default_factory=dict
+    )  # resources allocated to the subtask
+
+
+@dataclass
 class TaskVariable(Generic[UnaryResource, Skill]):
     """Task characteristics found in a generic scheduling solution."""
 
-    start: int | AbsentValue  # start time of the task
-    end: int | AbsentValue  # end time of the task
     mode: int | AbsentValue  # chosen mode for the task
-    is_present: bool = True
-    allocated: dict[UnaryResource, set[Skill]] = field(
-        default_factory=dict
-    )  # resources allocated to the task
+    subtasks: list[SubTaskVariable[UnaryResource, Skill]] = field(default_factory=list)
     batch_assignment: Any | None = None  # batch ID if task is assigned to a batch
     info: dict[str, Any] = field(
         default_factory=dict
     )  # additional information if needed
 
-    def __post_init__(self):
-        assert self.is_present == (
-            not isinstance(self.start, AbsentValue)
-            and not isinstance(self.end, AbsentValue)
-            and not isinstance(self.mode, AbsentValue)
-        )
+    @property
+    def nb_preemptions(self) -> int:
+        return max(len(self.subtasks) - 1, 0)
+
+    @property
+    def start(self) -> int | AbsentValue:
+        if self.subtasks:
+            return self.subtasks[0].start
+        else:
+            return AbsentValue.ABSENT
+
+    @property
+    def end(self) -> int | AbsentValue:
+        if self.subtasks:
+            return self.subtasks[-1].end
+        else:
+            return AbsentValue.ABSENT
+
+    @property
+    def is_present(self) -> bool:
+        return len(self.subtasks) > 0 and not isinstance(self.mode, AbsentValue)
+
+    @property
+    def allocated(self) -> dict[UnaryResource, set[Skill]]:
+        if len(self.subtasks) == 1:
+            return self.subtasks[0].allocated
+        elif len(self.subtasks) > 1:
+            merged_allocated = defaultdict(set)
+            for subtask in self.subtasks:
+                for k, values in subtask.allocated.items():
+                    merged_allocated[k].update(values)
+            return merged_allocated
+        else:
+            return {}
 
     def get_start_or_end(self, start_or_end: StartOrEnd) -> int | AbsentValue:
         if start_or_end == StartOrEnd.START:
@@ -133,6 +168,9 @@ class Objective:
     # correct the end of task when part of a batch: different cpsat modeling
     WEIGHTED_NB_LATE_TASKS_BATCH = "weighted_nb_late_tasks_batch"
     ROUTING_COSTS = "routing_costs"
+
+    NB_PREEMPTIONS = "nb_preemptions"
+
     CUSTOM = "custom_objective"
 
     @classmethod

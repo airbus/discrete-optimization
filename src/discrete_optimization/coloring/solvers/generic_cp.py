@@ -190,6 +190,7 @@ class _ColoringAutoCpImplSolver(TransformationSolver):
             solver_brick=solver_brick,
             source_problem=problem,
             params_objective_function=params_objective_function,
+            kw_for_init_only=["subset_tasks", "nb_colors"],
             **kwargs,
         )
 
@@ -203,10 +204,10 @@ class ColoringAutoCpSatImplSolver(_ColoringAutoCpImplSolver):
 class ColoringAutoCpmpyImplSolver(_ColoringAutoCpImplSolver):
     """Coloring solver using transformation to generic allocation problem + cpmpy auto."""
 
-    generic_solver_cls = ColoringGenericAutoCpSatImplSolver
+    generic_solver_cls = ColoringGenericAutoCpmpyImplSolver
 
 
 class ColoringAutoOptalImplSolver(_ColoringAutoCpImplSolver):
     """Coloring solver using transformation to generic allocation problem + optal auto."""
 
-    generic_solver_cls = ColoringGenericAutoCpSatImplSolver
+    generic_solver_cls = ColoringGenericAutoOptalImplSolver

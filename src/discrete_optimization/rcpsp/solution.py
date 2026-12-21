@@ -15,12 +15,17 @@ from numpy import typing as npt
 
 from discrete_optimization.generic_tasks_tools.allocation import (
     NoUnaryResource,
-    WithoutAllocationSolution,
+)
+from discrete_optimization.generic_tasks_tools.allocation_preemptive import (
+    WithoutAllocationPreemptiveSolution,
 )
 from discrete_optimization.generic_tasks_tools.enums import AbsentValue
 from discrete_optimization.generic_tasks_tools.exclusions import NoExclusionResource
 from discrete_optimization.generic_tasks_tools.generic_scheduling import (
     GenericSchedulingSolution,
+)
+from discrete_optimization.generic_tasks_tools.preemptive import (
+    WithoutPreemptionSolution,
 )
 from discrete_optimization.generic_tasks_tools.skill import (
     NoSkill,
@@ -57,7 +62,8 @@ class RcpspSolution(
     WithoutSkillSolution[
         Task, NoUnaryResource, NonSkillCumulativeResource, NoUnaryResource
     ],
-    WithoutAllocationSolution[Task],
+    WithoutAllocationPreemptiveSolution[Task],
+    WithoutPreemptionSolution[Task],
 ):
     """Solution to RcpspProblem problems.
 

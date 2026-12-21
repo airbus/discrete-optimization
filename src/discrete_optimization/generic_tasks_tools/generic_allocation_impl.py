@@ -149,6 +149,8 @@ class GenericAllocationImplProblem(
     # Fixed attributes from GenericSchedulingImplProblem
     horizon: int = field(default=1, init=False)
     durations_per_mode: dict[Task, dict[int, int]] = field(init=False)
+    min_duration_per_subtask: dict[Task, int] = field(init=False, default_factory=dict)
+    nb_max_preemptions: dict[Task, int] = field(init=False, default_factory=dict)
     successors: dict[Task, set[Task]] = field(init=False, default_factory=dict)
     non_skill_cumulative_resources: dict[
         NoNonSkillCumulativeResource, int | AvailabilityIntervals
@@ -223,6 +225,7 @@ class GenericAllocationImplProblem(
     list_ordered_routing_entities: list[OrderedRoutingEntity] = field(
         init=False, default_factory=list
     )
+    same_allocation_after_preemption: bool = field(init=False, default=False)
 
     def update_problem(self):
         """Method to call when some attributes of the problem are modified."""
@@ -266,7 +269,11 @@ class GenericAllocationImplSolution(
     ):
         if check_no_scheduling:
             for task, task_variable in raw_sol.task_variables.items():
-                assert task_variable.start == 0 and task_variable.end == 1, (
-                    "For generic allocation problem, start and end must both set to 0 and 1."
+                assert not task_variable.is_present or (
+                    task_variable.start == 0
+                    and task_variable.end == 1
+                    and task_variable.nb_preemptions == 0
+                ), (
+                    "For generic allocation problem, start and end must both set to 0 and 1, with no preemption."
                 )
         super().__init__(problem, raw_sol)

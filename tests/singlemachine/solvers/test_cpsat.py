@@ -41,24 +41,30 @@ def test_cpsat(problem):
 
     # test subojectives
 
-    # max end time subtasks
-    subtasks = {1, 4}
-    objective = solver.get_subtasks_makespan_variable(subtasks)
+    # max end time tasks_subset
+    tasks_subset = {1, 4}
+    objective = solver.get_tasks_subset_makespan_variable(tasks_subset)
     solver.minimize_variable(objective)
     sol, _ = solver.solve(callbacks=[NbIterationStopper(nb_iteration_max=1)])[-1]
-    solver.solver.ObjectiveValue() == max(sol.get_end_time(task) for task in subtasks)
-    # sum end time subtasks
-    subtasks = {1, 4}
-    objective = solver.get_subtasks_sum_end_time_variable(subtasks)
+    solver.solver.ObjectiveValue() == max(
+        sol.get_end_time(task) for task in tasks_subset
+    )
+    # sum end time tasks_subset
+    tasks_subset = {1, 4}
+    objective = solver.get_tasks_subset_sum_end_time_variable(tasks_subset)
     solver.minimize_variable(objective)
     sol, _ = solver.solve(callbacks=[NbIterationStopper(nb_iteration_max=1)])[-1]
-    solver.solver.ObjectiveValue() == sum(sol.get_end_time(task) for task in subtasks)
-    # sum start time subtasks
-    subtasks = {1, 4}
-    objective = solver.get_subtasks_sum_start_time_variable(subtasks)
+    solver.solver.ObjectiveValue() == sum(
+        sol.get_end_time(task) for task in tasks_subset
+    )
+    # sum start time tasks_subset
+    tasks_subset = {1, 4}
+    objective = solver.get_tasks_subset_sum_start_time_variable(tasks_subset)
     solver.minimize_variable(objective)
     sol, _ = solver.solve(callbacks=[NbIterationStopper(nb_iteration_max=1)])[-1]
-    solver.solver.ObjectiveValue() == sum(sol.get_start_time(task) for task in subtasks)
+    solver.solver.ObjectiveValue() == sum(
+        sol.get_start_time(task) for task in tasks_subset
+    )
     # max end time
     objective = solver.get_global_makespan_variable()
     solver.minimize_variable(objective)

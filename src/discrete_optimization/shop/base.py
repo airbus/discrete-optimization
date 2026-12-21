@@ -11,8 +11,10 @@ import wrapt
 
 from discrete_optimization.generic_tasks_tools.allocation import (
     NoUnaryResource,
-    WithoutAllocationProblem,
-    WithoutAllocationSolution,
+)
+from discrete_optimization.generic_tasks_tools.allocation_preemptive import (
+    WithoutAllocationPreemptiveProblem,
+    WithoutAllocationPreemptiveSolution,
 )
 from discrete_optimization.generic_tasks_tools.enums import AbsentValue
 from discrete_optimization.generic_tasks_tools.exclusions import NoExclusionResource
@@ -30,6 +32,9 @@ from discrete_optimization.generic_tasks_tools.objectives.makespan import (
 )
 from discrete_optimization.generic_tasks_tools.objectives.objective_computer import (
     ObjectiveComputer,
+)
+from discrete_optimization.generic_tasks_tools.preemptive import (
+    WithoutPreemptionSolution,
 )
 from discrete_optimization.generic_tasks_tools.skill import (
     NoSkill,
@@ -95,7 +100,8 @@ class AnyShopSolution(
         Task, NoUnaryResource, NonSkillCumulativeResource, NoUnaryResource
     ],
     WithoutNonRenewableResourceSolution[Task, NoUnaryResource],
-    WithoutAllocationSolution[Task],
+    WithoutAllocationPreemptiveSolution[Task],
+    WithoutPreemptionSolution[Task],
 ):
     problem: "CommonShopProblem"
     schedule: list[list[tuple[int, int]]]
@@ -175,7 +181,7 @@ class CommonShopProblem(
         Task, NoUnaryResource, NonSkillCumulativeResource, NoUnaryResource
     ],
     WithoutNonRenewableResourceProblem[Task, NoUnaryResource],
-    WithoutAllocationProblem[Task],
+    WithoutAllocationPreemptiveProblem[Task],
 ):
     n_machines: int
     n_jobs: int

@@ -77,7 +77,7 @@ def test_lns_binary_subobjectives(objective_subproblem, problem):
 
 
 @pytest.mark.parametrize(
-    "nb_changes, nb_usages, subtasks, subresources, fix_secondary_tasks_mode",
+    "nb_changes, nb_usages, tasks_subset, subresources, fix_secondary_tasks_mode",
     [
         (False, False, True, False, True),
         (False, True, True, False, False),
@@ -86,7 +86,7 @@ def test_lns_binary_subobjectives(objective_subproblem, problem):
     ],
 )
 def test_lns_binary_params_allocation(
-    problem, nb_changes, nb_usages, subtasks, subresources, fix_secondary_tasks_mode
+    problem, nb_changes, nb_usages, tasks_subset, subresources, fix_secondary_tasks_mode
 ):
     subsolver = CpSatBinPackSolver(problem=problem)
     subsolver.init_model(upper_bound=20, modeling=ModelingBinPack.BINARY)
@@ -109,7 +109,7 @@ def test_lns_binary_params_allocation(
         extractors.append(NbUsagesAllocationConstraintExtractor())
     if subresources:
         extractors.append(SubresourcesAllocationConstraintExtractor())
-    if subtasks:
+    if tasks_subset:
         extractors.append(
             SubtasksAllocationConstraintExtractor(
                 fix_secondary_tasks_allocation=fix_secondary_tasks_mode

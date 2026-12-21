@@ -20,6 +20,7 @@ from discrete_optimization.generic_tasks_tools.entities import (
     TaskEntity,
     TaskSubsetModeEntity,
 )
+from discrete_optimization.generic_tasks_tools.enums import AbsentValue
 from discrete_optimization.generic_tasks_tools.generic_scheduling_impl import (
     GenericSchedulingImplProblem,
     GenericSchedulingImplSolution,
@@ -27,6 +28,7 @@ from discrete_optimization.generic_tasks_tools.generic_scheduling_impl import (
 from discrete_optimization.generic_tasks_tools.generic_scheduling_utils import (
     Objective,
     RawSolution,
+    SubTaskVariable,
     TaskVariable,
 )
 from discrete_optimization.generic_tasks_tools.multimode import ModeConstraintType
@@ -45,6 +47,9 @@ from discrete_optimization.generic_tasks_tools.objectives.makespan import (
 )
 from discrete_optimization.generic_tasks_tools.objectives.mode_cost import (
     ModeCostComputer,
+)
+from discrete_optimization.generic_tasks_tools.objectives.preemptive import (
+    NbPreemptionsObjectiveComputer,
 )
 from discrete_optimization.generic_tasks_tools.objectives.resource_levels import (
     CalendarRenewableResourceLevelObjectiveComputer,
@@ -132,6 +137,7 @@ def test_auto(
         Objective.COST_ON_ALTERNATIVE_SUBPROBLEMS,
         Objective.WEIGHTED_SUM_START_OR_END,
         Objective.EARLINESS_TARDINESS,
+        Objective.NB_TASKS_SCHEDULED,
         Objective.EARLINESS_ONLY,
         Objective.TARDINESS_ONLY,
         Objective.WEIGHTED_NB_LATE_TASKS,
@@ -221,6 +227,7 @@ def test_auto(
             CumulCostComputer(),
             ScheduledTasksComputer(),
             WeightedSumStartEndObjectiveComputer(),
+            NbPreemptionsObjectiveComputer(),
             CustomComputer(custom_fn=custom_fn),
         ],
     )
@@ -305,10 +312,16 @@ def test_auto(
         raw_sol=RawSolution(
             task_variables={
                 "task-1": TaskVariable(
-                    start=1, end=4, mode=1, allocated={"worker1": set()}
+                    subtasks=[
+                        SubTaskVariable(start=1, end=4, allocated={"worker1": set()})
+                    ],
+                    mode=1,
                 ),
                 "task-2": TaskVariable(
-                    start=6, end=10, mode=0, allocated={"worker2": set()}
+                    subtasks=[
+                        SubTaskVariable(start=6, end=10, allocated={"worker2": set()})
+                    ],
+                    mode=0,
                 ),
             }
         ),
@@ -565,6 +578,7 @@ def test_auto_optional_tasks(
             ScheduledTasksComputer(),
             WeightedSumStartEndObjectiveComputer(),
             CustomComputer(custom_fn=custom_fn),
+            NbPreemptionsObjectiveComputer(),
         ],
     )
     # prepare solver
@@ -573,7 +587,7 @@ def test_auto_optional_tasks(
     def custom_objective_factory(
         solver: GenericSchedulingAutoCpSatImplSolver,
     ) -> LinearExprT:
-        return -solver.get_subtasks_sum_start_time_variable(problem.tasks_list)
+        return -solver.get_tasks_subset_sum_start_time_variable(problem.tasks_list)
 
     exactly_one_unary_resource_per_task = objective in [
         Objective.NB_UNARY_RESOURCES_USED,
@@ -593,7 +607,7 @@ def test_auto_optional_tasks(
         )
     else:
         params_objective_function = ParamsObjectiveFunction(
-            objective_handling=ObjectiveHandling.SINGLE,
+            objective_handling=ObjectiveHandling.AGGREGATE,
             objectives=[obj[0] for obj in objective],
             weights=[obj[1] for obj in objective],
             sense_function=ModeOptim.MINIMIZATION,
@@ -645,10 +659,16 @@ def test_auto_optional_tasks(
         raw_sol=RawSolution(
             task_variables={
                 "task-1": TaskVariable(
-                    start=1, end=4, mode=1, allocated={"worker1": set()}
+                    subtasks=[
+                        SubTaskVariable(start=1, end=4, allocated={"worker1": set()})
+                    ],
+                    mode=1,
                 ),
                 "task-2": TaskVariable(
-                    start=6, end=10, mode=0, allocated={"worker2": set()}
+                    subtasks=[
+                        SubTaskVariable(start=6, end=10, allocated={"worker2": set()})
+                    ],
+                    mode=0,
                 ),
             }
         ),
@@ -656,6 +676,180 @@ def test_auto_optional_tasks(
     problem.satisfy(bad_sol)
 
     # warm start + 1 sol only => should find the "bad" solution
+    solver.set_warm_start(solution=bad_sol)
+    res = solver.solve(
+        ortools_cpsat_solver_kwargs=dict(fix_variables_to_their_hinted_value=True),
+        parameters_cp=ParametersCp.default(),
+        callbacks=[NbIterationStopper(1)],
+    )
+    sol, fit = res[0]
+    assert sol.raw_sol.task_variables == bad_sol.raw_sol.task_variables
+
+
+@pytest.mark.parametrize("min_duration_per_subtask", [1, 3])
+@pytest.mark.parametrize("min_timelag_between_subtasks", [0, 3])
+@pytest.mark.parametrize("optional_tasks", [False, True])
+def test_auto_preemptive(
+    min_duration_per_subtask,
+    optional_tasks,
+    min_timelag_between_subtasks,
+    caplog,
+):
+    problem = GenericSchedulingImplProblem(
+        horizon=24,
+        durations_per_mode={
+            "task-1": {
+                0: 4,
+                1: 6,
+            },
+            "task-2": {
+                0: 4,
+            },
+        },
+        nb_max_preemptions={
+            "task-1": 2,
+            "task-2": 0,
+        },
+        min_duration_per_subtask={"task-1": min_duration_per_subtask},
+        min_timelag_between_subtasks={"task-1": min_timelag_between_subtasks},
+        resource_consumptions={
+            "task-1": {
+                0: {
+                    "non_renewable_resource": 1,
+                    "worker": 1,
+                },
+                1: {
+                    "non_renewable_resource": 1,
+                    "worker": 1,
+                },
+            },
+            "task-2": {
+                0: {
+                    "cumulative_resource": 2,
+                },
+            },
+        },
+        successors={"task-1": {"task-2"}},
+        optional_tasks={"task-2"} if optional_tasks else set(),
+        unary_resources={"worker1", "worker2"},
+        unary_resources_availabilities={
+            "worker1": [(2, 8)],
+            "worker2": [(6, 36)],
+        },
+        unary_resource_consumptions_dependent={
+            "task-1": {
+                0: {"cumulative_resource": {"worker1": 3, "worker2": 2}},
+                1: {"cumulative_resource": {"worker1": 2, "worker2": 1}},
+            }
+        },
+        non_skill_cumulative_resources={
+            "cumulative_resource": [
+                (2, 6, 2),
+                (6, 10, 1),
+                (10, 24, 2),
+            ],
+        },
+        skills={"worker"},
+        unary_resources_skills={"worker1": {"worker": 1}, "worker2": {"worker": 1}},
+        non_renewable_resources={
+            "non_renewable_resource": 1,
+        },
+        forbidden_intervals={"task-1": [(6, 8)]},
+        list_objective_computer=[
+            MakespanObjectiveComputer(),
+            NbPreemptionsObjectiveComputer(),
+        ],
+    )
+
+    solver = GenericSchedulingAutoCpSatImplSolver(
+        problem=problem,
+    )
+    solver.init_model()
+
+    # solve
+    res = solver.solve(
+        parameters_cp=ParametersCp.default(),
+        ortools_cpsat_solver_kwargs={"log_search_progress": True},
+    )
+
+    # check sol and kpis
+    sol: GenericSchedulingImplSolution
+    sol, fit = res[-1]
+    assert problem.satisfy(sol)
+    kpi = problem.evaluate(sol)
+
+    print(sol.raw_sol.task_variables)
+
+    assert kpi[Objective.NB_PREEMPTIONS] == 1
+    if min_duration_per_subtask <= 2 and min_timelag_between_subtasks <= 2:
+        if optional_tasks:
+            assert kpi[Objective.MAKESPAN] == 10
+            expected_sol = GenericSchedulingImplSolution(
+                problem=problem,
+                raw_sol=RawSolution(
+                    task_variables={
+                        "task-1": TaskVariable(
+                            subtasks=[
+                                SubTaskVariable(
+                                    start=2, end=6, allocated={"worker1": {"worker"}}
+                                ),
+                                SubTaskVariable(
+                                    start=8, end=10, allocated={"worker2": {"worker"}}
+                                ),
+                            ],
+                            mode=1,
+                        ),
+                        "task-2": TaskVariable(
+                            subtasks=[],
+                            mode=AbsentValue.ABSENT,
+                        ),
+                    }
+                ),
+            )
+            assert sol.raw_sol.task_variables == expected_sol.raw_sol.task_variables
+        else:
+            assert kpi[Objective.MAKESPAN] == 14
+    else:
+        if optional_tasks:
+            assert kpi[Objective.MAKESPAN] == 11
+        else:
+            assert kpi[Objective.MAKESPAN] == 15
+
+    # check dummy warm start (from found solution)
+    solver.set_warm_start(solution=sol)
+
+    res = solver.solve(
+        ortools_cpsat_solver_kwargs=dict(fix_variables_to_their_hinted_value=True)
+    )
+    newsol, fit = res[0]
+    assert newsol.raw_sol.task_variables == sol.raw_sol.task_variables
+
+    # check warm start from a "bad" solution
+    bad_sol = GenericSchedulingImplSolution(
+        problem=problem,
+        raw_sol=RawSolution(
+            task_variables={
+                "task-1": TaskVariable(
+                    subtasks=[
+                        SubTaskVariable(
+                            start=2, end=5, allocated={"worker1": {"worker"}}
+                        ),
+                        SubTaskVariable(
+                            start=8, end=11, allocated={"worker2": {"worker"}}
+                        ),
+                    ],
+                    mode=1,
+                ),
+                "task-2": TaskVariable(
+                    subtasks=[
+                        SubTaskVariable(start=12, end=16, allocated={}),
+                    ],
+                    mode=0,
+                ),
+            }
+        ),
+    )
+    problem.satisfy(bad_sol)
     solver.set_warm_start(solution=bad_sol)
     res = solver.solve(
         ortools_cpsat_solver_kwargs=dict(fix_variables_to_their_hinted_value=True),
@@ -2015,10 +2209,18 @@ def test_no_overlap_group_entities():
         raw_sol=RawSolution(
             task_variables={
                 # Both groups start at t=0 → overlap
-                "task_A": TaskVariable(start=0, end=3, mode=0),
-                "task_B": TaskVariable(start=0, end=2, mode=0),
-                "task_C": TaskVariable(start=0, end=4, mode=0),
-                "task_D": TaskVariable(start=0, end=2, mode=0),
+                "task_A": TaskVariable(
+                    subtasks=[SubTaskVariable(start=0, end=3)], mode=0
+                ),
+                "task_B": TaskVariable(
+                    subtasks=[SubTaskVariable(start=0, end=2)], mode=0
+                ),
+                "task_C": TaskVariable(
+                    subtasks=[SubTaskVariable(start=0, end=4)], mode=0
+                ),
+                "task_D": TaskVariable(
+                    subtasks=[SubTaskVariable(start=0, end=2)], mode=0
+                ),
             }
         ),
     )
@@ -2091,8 +2293,12 @@ def test_no_overlap_subset_mode_entities():
         raw_sol=RawSolution(
             task_variables={
                 # Both in mode 0 and both start at t=0 → entity no-overlap violated
-                "job_0": TaskVariable(start=0, end=2, mode=0),
-                "job_1": TaskVariable(start=0, end=2, mode=0),
+                "job_0": TaskVariable(
+                    subtasks=[SubTaskVariable(start=0, end=2)], mode=0
+                ),
+                "job_1": TaskVariable(
+                    subtasks=[SubTaskVariable(start=0, end=2)], mode=0
+                ),
             }
         ),
     )
@@ -2106,9 +2312,11 @@ def test_no_overlap_subset_mode_entities():
         problem=problem,
         raw_sol=RawSolution(
             task_variables={
-                "job_0": TaskVariable(start=0, end=2, mode=0),
+                "job_0": TaskVariable(
+                    subtasks=[SubTaskVariable(start=0, end=2)], mode=0
+                ),
                 "job_1": TaskVariable(
-                    start=0, end=5, mode=1
+                    subtasks=[SubTaskVariable(start=0, end=5)], mode=1
                 ),  # mode 1: not constrained
             }
         ),

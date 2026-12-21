@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections.abc import Container, Hashable, Iterable
 from copy import deepcopy
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 import wrapt
@@ -64,6 +65,9 @@ ExclusionResource = Hashable
 AnyResource = NonRenewableResource | Resource
 UnaryAvailabilityIntervals = list[tuple[int, int]]  # start, end
 AvailabilityIntervals = list[tuple[int, int, int]]  # start, end, value
+TimeWindows = tuple[
+    int | None, int | None, int | None, int | None
+]  # start_lb, end_lb, start_ub, end_ub
 
 
 @dataclass
@@ -129,6 +133,9 @@ class GenericSchedulingImplProblem(
         horizon: max allowed time to finish the tasks
         durations_per_mode: task -> mode -> duration. Tasks durations, mode by mode.
             This is used to know all available tasks, all available modes for a given task, and corresponding durations.
+        nb_max_preemptions: maximum number of preemptions for each task
+        min_duration_per_subtask: minimum duration of a subtask when the task is preempted
+        min_timelag_between_subtasks: minimum time lag to respect between subtasks when the task is preempted
         resource_consumptions: task -> mode -> resource -> conso.
             Cumulative or non-renewable resource consumption, task by task, mode by mode. The resource can be a skill.
             Missing key => conso = 0
@@ -171,11 +178,15 @@ class GenericSchedulingImplProblem(
             Default to no blocking constraints.
         same_unary_allocation: list of tasks subsets that must have same allocation
         incompatible_unary_allocation: list of tasks subsets that can not share same allocated unary resource
+        same_allocation_after_preemption: Flag telling whether the allocation must remain the same between subtasks of a given task
 
     """
 
     horizon: int
     durations_per_mode: dict[Task, dict[int, int]]
+    nb_max_preemptions: dict[Task, int] = field(default_factory=dict)
+    min_duration_per_subtask: dict[Task, int] = field(default_factory=dict)
+    min_timelag_between_subtasks: dict[Task, int] = field(default_factory=dict)
     resource_consumptions: dict[
         Task, dict[int, dict[CumulativeResource | NonRenewableResource, int]]
     ] = field(default_factory=dict)
@@ -201,9 +212,10 @@ class GenericSchedulingImplProblem(
     unary_resources_skills: dict[UnaryResource, dict[Skill, int]] = field(
         default_factory=dict
     )
-    unary_resources_availabilities: dict[UnaryResource, UnaryAvailabilityIntervals] = (
-        field(default_factory=dict)
-    )
+    unary_resources_availabilities: dict[
+        UnaryResource,
+        UnaryAvailabilityIntervals,
+    ] = field(default_factory=dict)
     unary_resources_task_compatibility: dict[Task, set[UnaryResource]] = field(
         default_factory=dict
     )
@@ -217,9 +229,7 @@ class GenericSchedulingImplProblem(
     non_renewable_resources: dict[NonRenewableResource, int] = field(
         default_factory=dict
     )
-    time_windows: dict[Task, tuple[int | None, int | None, int | None, int | None]] = (
-        field(default_factory=dict)
-    )
+    time_windows: dict[Task, TimeWindows] = field(default_factory=dict)
     start_to_start_min_time_lags: list[tuple[Task, Task, int]] = field(
         default_factory=list
     )
@@ -260,9 +270,10 @@ class GenericSchedulingImplProblem(
     exclusion_resource_consumptions: dict[
         Task, dict[int, dict[ExclusionResource, int]]
     ] = field(default_factory=dict)
-    exclusion_resource_boolean: dict[Task, dict[int, dict[ExclusionResource, bool]]] = (
-        field(default_factory=dict)
-    )
+    exclusion_resource_boolean: dict[
+        Task,
+        dict[int, dict[ExclusionResource, bool]],
+    ] = field(default_factory=dict)
     # Specify custom constraint on presence of tasks
     linear_cstrs_presence_tasks: list[
         tuple[list[tuple[Task, int]], int | None, int | None]
@@ -307,6 +318,7 @@ class GenericSchedulingImplProblem(
     list_ordered_routing_entities: list[OrderedRoutingEntity] = field(
         default_factory=list
     )
+    same_allocation_after_preemption: bool = False
 
     def __post_init__(self):
         self.update_problem()
@@ -370,6 +382,27 @@ class GenericSchedulingImplProblem(
             "There are duplicates in resources list, "
             "potentially because calendar and non-renewable resources intersect."
         )
+
+    @optional_override_implem
+    def get_nb_max_preemptions(self, task: Task) -> int:
+        try:
+            return self.nb_max_preemptions[task]
+        except KeyError:
+            return super().get_nb_max_preemptions(task)
+
+    @optional_override_implem
+    def get_min_duration_per_subtask(self, task: Task) -> int:
+        try:
+            return self.min_duration_per_subtask[task]
+        except KeyError:
+            return super().get_min_duration_per_subtask(task)
+
+    @optional_override_implem
+    def get_min_timelag_between_subtasks(self, task: Task) -> int:
+        try:
+            return self.min_timelag_between_subtasks[task]
+        except KeyError:
+            return super().get_min_timelag_between_subtasks(task)
 
     @optional_override_implem
     def linear_constraints_presence_tasks(
@@ -888,9 +921,6 @@ class GenericSchedulingImplProblem(
         new_tasks_list = [
             task for task in self.tasks_list if task not in scheduled_tasks
         ]
-        new_durations_per_mode = {
-            task: self.durations_per_mode[task] for task in new_tasks_list
-        }
         new_successors = {
             task: {
                 next_task
@@ -962,7 +992,7 @@ class GenericSchedulingImplProblem(
                         new_time_windows_nested[
                             (task, task_start_or_end, task_min_or_max)
                         ].add(bound_from_schedule)
-        new_time_windows = {
+        new_time_windows: dict[Task, TimeWindows] = {
             task: (
                 max(new_time_windows_nested[(task, StartOrEnd.START, MinOrMax.MIN)]),
                 max(new_time_windows_nested[(task, StartOrEnd.END, MinOrMax.MIN)]),
@@ -999,17 +1029,20 @@ class GenericSchedulingImplProblem(
             for resource in calendar_resources
         }
         for task, task_variable in scheduled_tasks.items():
-            start = task_variable.start
-            end = task_variable.end
-            for resource in self.unary_resources_list:
-                if resource in task_variable.allocated:
-                    resources_calendars[resource][start:end] -= 1
-            for resource in self.non_skill_cumulative_resources_list:
-                conso = self.get_cumulative_resource_consumption(
-                    resource=resource, task=task, mode=task_variable.mode
-                )
-                resources_calendars[resource][start:end] -= conso
-        new_non_skill_cumulative_resources = {
+            for subtask_variable in task_variable.subtasks:
+                start = subtask_variable.start
+                end = subtask_variable.end
+                for resource in self.unary_resources_list:
+                    if resource in subtask_variable.allocated:
+                        resources_calendars[resource][start:end] -= 1
+                for resource in self.non_skill_cumulative_resources_list:
+                    conso = self.get_cumulative_resource_consumption(
+                        resource=resource, task=task, mode=task_variable.mode
+                    )
+                    resources_calendars[resource][start:end] -= conso
+        new_non_skill_cumulative_resources: dict[
+            NonSkillCumulativeResource, int | AvailabilityIntervals
+        ] = {
             resource: convert_calendar_to_availability_intervals(
                 calendar=resources_calendars[resource],
                 horizon=self.horizon,
@@ -1046,28 +1079,47 @@ class GenericSchedulingImplProblem(
                 scheduled_tasks_in_not_overlapping_tasks = (
                     not_overlapping_tasks.difference(new_not_overlapping_tasks)
                 )
-                new_no_overlap_sets.add(new_not_overlapping_tasks)
+                if len(new_not_overlapping_tasks) > 0:
+                    new_no_overlap_sets.add(new_not_overlapping_tasks)
                 for task in new_not_overlapping_tasks:
                     new_forbidden_intervals[task].extend(
                         [
                             (
-                                scheduled_tasks[scheduled_task].start,
-                                scheduled_tasks[scheduled_task].end,
+                                scheduled_subtask.start,
+                                scheduled_subtask.end,
                             )
                             for scheduled_task in scheduled_tasks_in_not_overlapping_tasks
+                            for scheduled_subtask in scheduled_tasks[
+                                scheduled_task
+                            ].subtasks
                         ]
                     )
 
         return GenericSchedulingImplProblem(
             horizon=self.horizon,
-            durations_per_mode=new_durations_per_mode,
-            resource_consumptions=self.resource_consumptions,
-            resource_consumptions_dependent=self.resource_consumptions_dependent,
+            durations_per_mode=_restrict_task_dict(
+                self.durations_per_mode, new_tasks_list
+            ),
+            optional_tasks=_restrict_task_set(self.optional_tasks, new_tasks_list),
+            nb_max_preemptions=_restrict_task_dict(
+                self.nb_max_preemptions, new_tasks_list
+            ),
+            min_duration_per_subtask=_restrict_task_dict(
+                self.min_duration_per_subtask, new_tasks_list
+            ),
+            resource_consumptions=_restrict_task_dict(
+                self.resource_consumptions, new_tasks_list
+            ),
+            resource_consumptions_dependent=_restrict_task_dict(
+                self.resource_consumptions_dependent, new_tasks_list
+            ),
             successors=new_successors,
             unary_resources=self.unary_resources,
             unary_resources_skills=self.unary_resources_skills,
             unary_resources_availabilities=new_unary_resources_availabilities,
-            unary_resources_task_compatibility=self.unary_resources_task_compatibility,
+            unary_resources_task_compatibility=_restrict_task_dict(
+                self.unary_resources_task_compatibility, new_tasks_list
+            ),
             skills=self.skills,
             non_skill_cumulative_resources=new_non_skill_cumulative_resources,
             non_renewable_resources=new_non_renewable_resources,
@@ -1080,6 +1132,18 @@ class GenericSchedulingImplProblem(
             forbidden_intervals=new_forbidden_intervals,
             list_objective_computer=self.list_objective_computer,
         )
+
+
+def _restrict_task_dict(
+    task_dict: dict[Task, Any], new_tasks_list: Container[Task]
+) -> dict[Task, Any]:
+    return {task: val for task, val in task_dict.items() if task in new_tasks_list}
+
+
+def _restrict_task_set(
+    task_set: set[Task], new_tasks_list: Container[Task]
+) -> set[Task]:
+    return {task for task in task_set if task in new_tasks_list}
 
 
 def _restrict_timelags(
@@ -1119,11 +1183,39 @@ class GenericSchedulingImplSolution(
         self.raw_sol = raw_sol
 
     def is_skill_used(
-        self, task: Task, unary_resource: UnaryResource, skill: Skill
+        self,
+        task: Task,
+        unary_resource: UnaryResource,
+        skill: Skill,
+        i_subtask: int = 0,
     ) -> bool:
         try:
-            return skill in self.raw_sol.task_variables[task].allocated[unary_resource]
-        except KeyError:
+            return (
+                skill
+                in self.raw_sol.task_variables[task]
+                .subtasks[i_subtask]
+                .allocated[unary_resource]
+            )
+        except (IndexError, KeyError):
+            return False
+
+    def get_subtasks_intervals(self, task: Task) -> list[tuple[int, int]]:
+        if task not in self.raw_sol.task_variables:
+            return []
+        return [
+            (subtask.start, subtask.end)
+            for subtask in self.raw_sol.task_variables[task].subtasks
+        ]
+
+    def is_allocated_to_subtask(
+        self, task: Task, unary_resource: UnaryResource, i_subtask: int = 0
+    ) -> bool:
+        try:
+            return (
+                unary_resource
+                in self.raw_sol.task_variables[task].subtasks[i_subtask].allocated
+            )
+        except (IndexError, KeyError):
             return False
 
     def get_end_time(self, task: Task) -> int | AbsentValue:
@@ -1146,10 +1238,11 @@ class GenericSchedulingImplSolution(
             return False
         return self.raw_sol.task_variables[task].is_present
 
-    def is_allocated(self, task: Task, unary_resource: UnaryResource) -> bool:
-        if task not in self.raw_sol.task_variables:
-            return False
-        return unary_resource in self.raw_sol.task_variables[task].allocated
+    def get_subtask_allocation(self, task: Task, i_subtask: int) -> set[UnaryResource]:
+        try:
+            return set(self.raw_sol.task_variables[task].subtasks[i_subtask].allocated)
+        except (IndexError, KeyError):
+            return set()
 
     def get_task_allocation(self, task: Task) -> set[UnaryResource]:
         if task not in self.raw_sol.task_variables:

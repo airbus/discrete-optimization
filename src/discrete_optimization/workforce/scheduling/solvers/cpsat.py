@@ -23,6 +23,7 @@ from discrete_optimization.generic_tasks_tools.skill import NoSkill
 from discrete_optimization.generic_tasks_tools.solvers.cp.cpsat.auto import (
     SinglemodeGenericSchedulingAutoCpSatSolver,
 )
+from discrete_optimization.generic_tasks_tools.solvers.cp.utils import is_a_trivial_zero
 from discrete_optimization.generic_tools.do_problem import Solution
 from discrete_optimization.generic_tools.hyperparameters.hyperparameter import (
     CategoricalHyperparameter,
@@ -443,10 +444,16 @@ class CPSatAllocSchedulingSolver(
                 used_team=self.variables["used"],
                 allocation_variables=[
                     {
-                        self.problem.teams_to_index[team]: self.allocation_is_present[
-                            task
-                        ][team]
-                        for team in self.allocation_is_present[task]
+                        self.problem.teams_to_index[team]: is_allocated
+                        for team in self.problem.unary_resources_list
+                        if not is_a_trivial_zero(
+                            (
+                                is_allocated
+                                := self.get_task_unary_resource_is_present_variable(
+                                    task=task, unary_resource=team
+                                )
+                            )
+                        )
                     }
                     for task in self.problem.tasks_list
                 ],
@@ -469,10 +476,16 @@ class CPSatAllocSchedulingSolver(
                 used_team=self.variables["used"],
                 allocation_variables=[
                     {
-                        self.problem.teams_to_index[team]: self.allocation_is_present[
-                            task
-                        ][team]
-                        for team in self.allocation_is_present[task]
+                        self.problem.teams_to_index[team]: is_allocated
+                        for team in self.problem.unary_resources_list
+                        if not is_a_trivial_zero(
+                            (
+                                is_allocated
+                                := self.get_task_unary_resource_is_present_variable(
+                                    task=task, unary_resource=team
+                                )
+                            )
+                        )
                     }
                     for task in self.problem.tasks_list
                 ],

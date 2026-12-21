@@ -13,9 +13,9 @@ import numpy.typing as npt
 import wrapt
 
 from discrete_optimization.generic_tasks_tools.base import Task
-from discrete_optimization.generic_tasks_tools.scheduling import (
-    SchedulingProblem,
-    SchedulingSolution,
+from discrete_optimization.generic_tasks_tools.preemptive import (
+    SchedulingPreemptiveProblem,
+    SchedulingPreemptiveSolution,
 )
 from discrete_optimization.generic_tasks_tools.utils import optional_override
 
@@ -24,7 +24,9 @@ logger = logging.getLogger(__name__)
 Resource = TypeVar("Resource", bound=Hashable)
 
 
-class CalendarResourceProblem(SchedulingProblem[Task], Generic[Task, Resource]):
+class CalendarResourceProblem(
+    SchedulingPreemptiveProblem[Task], Generic[Task, Resource]
+):
     """Base class for scheduling problems dealing with renewable resources whose availability depend on a calendar."""
 
     @property
@@ -175,16 +177,21 @@ class CalendarResourceProblem(SchedulingProblem[Task], Generic[Task, Resource]):
         }
 
 
-class CalendarResourceSolution(SchedulingSolution[Task], Generic[Task, Resource]):
+class CalendarResourceSolution(
+    SchedulingPreemptiveSolution[Task], Generic[Task, Resource]
+):
     problem: CalendarResourceProblem[Task, Resource]
 
     @abstractmethod
-    def get_calendar_resource_consumption(self, resource: Resource, task: Task) -> int:
-        """Get resource consumption by given task.
+    def get_calendar_resource_consumption(
+        self, resource: Resource, task: Task, i_subtask: int = 0
+    ) -> int:
+        """Get resource consumption by given task and subtask (if the task is preempted).
 
         Args:
             resource:
             task:
+            i_subtask:
 
         Returns:
 
@@ -215,22 +222,6 @@ class CalendarResourceSolution(SchedulingSolution[Task], Generic[Task, Resource]
         """Check capacity constraint on given resource."""
         return self.check_calendar_resource_capacity_constraints(resources=(resource,))
 
-    def _check_calendar_resource_capacity_constraint_naive(
-        self, resource: Resource
-    ) -> bool:
-        makespan = self.get_max_end_time()
-        return all(
-            sum(
-                self.get_calendar_resource_consumption(resource=resource, task=task)
-                for task in self.get_running_tasks(time=t)
-            )
-            <= value
-            for t, value in enumerate(
-                self.problem.get_resource_calendar(resource=resource)
-            )
-            if t < makespan
-        )
-
     def _compute_calendar_resource_consumption_np(
         self, resources: Iterable[Resource]
     ) -> dict[Resource, np.ndarray]:
@@ -239,13 +230,14 @@ class CalendarResourceSolution(SchedulingSolution[Task], Generic[Task, Resource]
             resource: np.zeros(makespan, dtype=int) for resource in resources
         }
         for task in self.get_present_tasks():
-            start: int = self.get_start_time(task)
-            end: int = self.get_end_time(task)
-            mask = self.get_active_mask(task, start, end)
-            for resource in resources:
-                resources_consumption[resource][start:end] += (
-                    self.get_calendar_resource_consumption(resource=resource, task=task)
-                ) * mask
+            for i_subtask, (start, end) in enumerate(self.get_subtasks_intervals(task)):
+                mask = self.get_active_mask(task, start, end)
+                for resource in resources:
+                    resources_consumption[resource][start:end] += (
+                        self.get_calendar_resource_consumption(
+                            resource=resource, task=task, i_subtask=i_subtask
+                        )
+                    ) * mask
         return resources_consumption
 
     def _check_calendar_resource_capacity_constraint_np(
@@ -349,11 +341,11 @@ class WithoutCalendarResourceProblem(
     CalendarResourceProblem[Task, NoCalendarResource], Generic[Task]
 ):
     @property
-    def calendar_resources_list(self) -> list[Resource]:
+    def calendar_resources_list(self) -> list[NoCalendarResource]:
         return []
 
     def get_resource_availabilities(
-        self, resource: Resource
+        self, resource: NoCalendarResource
     ) -> list[tuple[int, int, int]]:
         return []
 
@@ -361,14 +353,18 @@ class WithoutCalendarResourceProblem(
 class WithoutCalendarResourceSolution(
     CalendarResourceSolution[Task, NoCalendarResource], Generic[Task]
 ):
-    def get_calendar_resource_consumption(self, resource: Resource, task: Task) -> int:
+    def get_calendar_resource_consumption(
+        self, resource: NoCalendarResource, task: Task, i_subtask: int = 0
+    ) -> int:
         raise ValueError(f"{resource} is not a calendar resource of the problem.")
 
-    def check_calendar_resource_capacity_constraint(self, resource: Resource) -> bool:
+    def check_calendar_resource_capacity_constraint(
+        self, resource: NoCalendarResource
+    ) -> bool:
         return True
 
     def check_calendar_resource_capacity_constraints(
-        self, resources: Iterable[Resource]
+        self, resources: Iterable[NoCalendarResource]
     ) -> bool:
         return True
 
@@ -376,16 +372,16 @@ class WithoutCalendarResourceSolution(
         return True
 
     def compute_aggregated_calendar_resources_levels(
-        self, weights: Optional[dict[Resource, int]] = None
+        self, weights: Optional[dict[NoCalendarResource, int]] = None
     ):
         return 0
 
     def compute_nb_calendar_resources_used(
-        self, weights: Optional[dict[Resource, int]] = None
+        self, weights: Optional[dict[NoCalendarResource, int]] = None
     ) -> int:
         return 0
 
-    def compute_calendar_resources_levels(self) -> dict[Resource, int]:
+    def compute_calendar_resources_levels(self) -> dict[NoCalendarResource, int]:
         return {}
 
 

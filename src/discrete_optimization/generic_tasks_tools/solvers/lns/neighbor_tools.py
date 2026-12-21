@@ -33,10 +33,10 @@ class NeighborBuilder(Generic[Task]):
     problem: TasksProblem[Task]
 
     @abstractmethod
-    def find_subtasks(
+    def find_tasks_subset(
         self,
         current_solution: TasksSolution[Task],
-        subtasks: Optional[set[Task]] = None,
+        tasks_subset: Optional[set[Task]] = None,
     ) -> tuple[set[Task], set[Task]]:
         """
         Split the scheduling task set in 2 part, it can then be used by constraint handler to introduce different
@@ -44,7 +44,7 @@ class NeighborBuilder(Generic[Task]):
         like the subproblem in LNS
         Args:
             current_solution: current solution to consider
-            subtasks: possibly existing subset of tasks that are in the neighborhood
+            tasks_subset: possibly existing subset of tasks that are in the neighborhood
 
         Returns:
 
@@ -66,10 +66,10 @@ class NeighborBuilderAll(NeighborBuilder[Task]):
     Put all tasks into primary set
     """
 
-    def find_subtasks(
+    def find_tasks_subset(
         self,
         current_solution: TasksSolution[Task],
-        subtasks: Optional[set[Task]] = None,
+        tasks_subset: Optional[set[Task]] = None,
     ) -> tuple[set[Task], set[Task]]:
         return set(current_solution.problem.tasks_list), set()
 
@@ -85,10 +85,10 @@ class NeighborBuilderSubPart(NeighborBuilder[Task]):
         self.current_sub_part = 0
         self.set_tasks = set(self.problem.tasks_list)
 
-    def find_subtasks(
+    def find_tasks_subset(
         self,
         current_solution: TasksSolution[Task],
-        subtasks: Optional[set[Task]] = None,
+        tasks_subset: Optional[set[Task]] = None,
     ) -> tuple[set[Task], set[Task]]:
         n_jobs = len(self.problem.tasks_list)
         nb_job_sub = math.ceil(n_jobs / self.nb_cut_part)
@@ -100,22 +100,22 @@ class NeighborBuilderSubPart(NeighborBuilder[Task]):
             task_of_interest = self.problem.tasks_list
         if self.current_sub_part * nb_job_sub >= n_jobs:
             # For small problems, we can have some border effect, finally leading to a bug
-            # in the subsequent code (if len(subtasks) == 0:
-            #                           subtasks = [task_of_interest[-1]])
+            # in the subsequent code (if len(tasks_subset) == 0:
+            #                           tasks_subset = [task_of_interest[-1]])
             task_of_interest = task_of_interest[-nb_job_sub:]
         else:
             task_of_interest = task_of_interest[
                 self.current_sub_part * nb_job_sub : (self.current_sub_part + 1)
                 * nb_job_sub
             ]
-        if subtasks is None:
-            subtasks = task_of_interest
+        if tasks_subset is None:
+            tasks_subset = task_of_interest
         else:
-            subtasks.update(task_of_interest)
-        if len(subtasks) == 0:
-            subtasks = [task_of_interest[-1]]
+            tasks_subset.update(task_of_interest)
+        if len(tasks_subset) == 0:
+            tasks_subset = [task_of_interest[-1]]
         self.current_sub_part = (self.current_sub_part + 1) % self.nb_cut_part
-        return subtasks, self.set_tasks.difference(subtasks)
+        return tasks_subset, self.set_tasks.difference(tasks_subset)
 
 
 class NeighborBuilderTaskThresholdTime(NeighborBuilder[Task]):
@@ -128,10 +128,10 @@ class NeighborBuilderTaskThresholdTime(NeighborBuilder[Task]):
         self.threshold = threshold
         self.set_tasks = set(self.problem.tasks_list)
 
-    def find_subtasks(
+    def find_tasks_subset(
         self,
         current_solution: TasksSolution[Task],
-        subtasks: Optional[set[Task]] = None,
+        tasks_subset: Optional[set[Task]] = None,
     ) -> tuple[set[Task], set[Task]]:
         task_of_interest = []
         if isinstance(current_solution, SchedulingSolution):
@@ -141,13 +141,13 @@ class NeighborBuilderTaskThresholdTime(NeighborBuilder[Task]):
                 if current_solution.get_start_time(task) >= self.threshold
             ]
         print(task_of_interest)
-        if subtasks is None:
-            subtasks = task_of_interest
+        if tasks_subset is None:
+            tasks_subset = task_of_interest
         else:
-            subtasks.update(task_of_interest)
-        if len(subtasks) == 0:
-            subtasks = [task_of_interest[-1]]
-        return subtasks, self.set_tasks.difference(subtasks)
+            tasks_subset.update(task_of_interest)
+        if len(tasks_subset) == 0:
+            tasks_subset = [task_of_interest[-1]]
+        return tasks_subset, self.set_tasks.difference(tasks_subset)
 
 
 class NeighborRandom(NeighborBuilder[Task]):
@@ -168,13 +168,13 @@ class NeighborRandom(NeighborBuilder[Task]):
         )
         self.set_tasks = set(self.problem.tasks_list)
 
-    def find_subtasks(
+    def find_tasks_subset(
         self,
         current_solution: TasksSolution[Task],
-        subtasks: Optional[set[Task]] = None,
+        tasks_subset: Optional[set[Task]] = None,
     ) -> tuple[set[Task], set[Task]]:
-        if subtasks is None:
-            subtasks = set()
+        if tasks_subset is None:
+            tasks_subset = set()
 
         nb_jobs = len(self.problem.tasks_list)
         tasks_subproblem = set(
@@ -197,8 +197,8 @@ class NeighborRandom(NeighborBuilder[Task]):
                 if lj not in tasks_subproblem:
                     tasks_subproblem.add(lj)
 
-        subtasks.update(tasks_subproblem)
-        return subtasks, self.set_tasks.difference(subtasks)
+        tasks_subset.update(tasks_subproblem)
+        return tasks_subset, self.set_tasks.difference(tasks_subset)
 
 
 class NeighborBuilderMix(NeighborBuilder[Task]):
@@ -219,14 +219,14 @@ class NeighborBuilderMix(NeighborBuilder[Task]):
         self.index_np = np.array(range(len(self.list_neighbor)), dtype=np.int_)
         self.verbose = verbose
 
-    def find_subtasks(
+    def find_tasks_subset(
         self,
         current_solution: TasksSolution[Task],
-        subtasks: Optional[set[Task]] = None,
+        tasks_subset: Optional[set[Task]] = None,
     ) -> tuple[set[Task], set[Task]]:
         choice = np.random.choice(self.index_np, size=1, p=self.weight_neighbor)[0]
-        return self.list_neighbor[choice].find_subtasks(
-            current_solution=current_solution, subtasks=subtasks
+        return self.list_neighbor[choice].find_tasks_subset(
+            current_solution=current_solution, tasks_subset=tasks_subset
         )
 
 
@@ -236,10 +236,10 @@ class NeighborBuilderTimeWindow(NeighborBuilder[Task]):
         self.time_window_length = time_window_length
         self.current_time_window = [0, self.time_window_length]
 
-    def find_subtasks(
+    def find_tasks_subset(
         self,
         current_solution: TasksSolution[Task],
-        subtasks: Optional[set[Task]] = None,
+        tasks_subset: Optional[set[Task]] = None,
     ) -> tuple[set[Task], set[Task]]:
         if not isinstance(current_solution, SchedulingSolution):
             raise ValueError(
@@ -288,20 +288,20 @@ class NeighborRandomAndNeighborGraph(NeighborBuilder[Task]):
         )
         self.set_tasks = set(self.problem.tasks_list)
 
-    def find_subtasks(
+    def find_tasks_subset(
         self,
         current_solution: TasksSolution[Task],
-        subtasks: Optional[set[Task]] = None,
+        tasks_subset: Optional[set[Task]] = None,
     ) -> tuple[set[Task], set[Task]]:
         if not isinstance(current_solution, SchedulingSolution):
             raise ValueError(
                 "This neighbor builder is applicable only to a scheduling solution."
             )
-        if subtasks is None:
-            subtasks = set()
+        if tasks_subset is None:
+            tasks_subset = set()
             len_subtask = 0
         else:
-            len_subtask = len(subtasks)
+            len_subtask = len(tasks_subset)
         while len_subtask < self.nb_jobs_subproblem:
             random_pick = random.choice(self.problem.tasks_list)
             interval = (
@@ -324,11 +324,13 @@ class NeighborRandomAndNeighborGraph(NeighborBuilder[Task]):
                 task_intersect += list(self.graph.get_predecessors(k)) + list(
                     self.graph.get_neighbors(k)
                 )
-            subtasks.update(task_intersect)
-            len_subtask = len(subtasks)
-        if len(subtasks) >= self.nb_jobs_subproblem:
-            subtasks = set(random.sample(list(subtasks), self.nb_jobs_subproblem))
-        return subtasks, self.set_tasks.difference(subtasks)
+            tasks_subset.update(task_intersect)
+            len_subtask = len(tasks_subset)
+        if len(tasks_subset) >= self.nb_jobs_subproblem:
+            tasks_subset = set(
+                random.sample(list(tasks_subset), self.nb_jobs_subproblem)
+            )
+        return tasks_subset, self.set_tasks.difference(tasks_subset)
 
 
 def build_default_neighbor_builder(

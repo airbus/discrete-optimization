@@ -167,34 +167,38 @@ def problem_constraints(
         modes_dict = current_solution.problem.build_mode_dict(
             current_solution.rcpsp_modes
         )
-    subtasks = set(problems_output.keys())
-    if len(subtasks) >= 0.2 * current_solution.problem.n_jobs:
-        subtasks = set(
-            random.sample(list(subtasks), int(0.2 * current_solution.problem.n_jobs))
+    tasks_subset = set(problems_output.keys())
+    if len(tasks_subset) >= 0.2 * current_solution.problem.n_jobs:
+        tasks_subset = set(
+            random.sample(
+                list(tasks_subset), int(0.2 * current_solution.problem.n_jobs)
+            )
         )
     else:
-        subtasks = subtasks.union(
+        tasks_subset = tasks_subset.union(
             set(
                 random.sample(
                     current_solution.problem.tasks_list,
-                    int(0.2 * current_solution.problem.n_jobs) - len(subtasks),
+                    int(0.2 * current_solution.problem.n_jobs) - len(tasks_subset),
                 )
             )
         )
-    jobs_to_fix = [j for j in current_solution.problem.tasks_list if j not in subtasks]
+    jobs_to_fix = [
+        j for j in current_solution.problem.tasks_list if j not in tasks_subset
+    ]
     list_strings = []
-    subtasks_2 = current_solution.problem.tasks_list
+    tasks_subset_2 = current_solution.problem.tasks_list
     string = (
         """
              int: nb_task_problems="""
-        + str(len(subtasks_2))
+        + str(len(tasks_subset_2))
         + """;\n
              array[1..nb_task_problems] of Tasks: task_list_problems="""
-        + str([cp_solver.index_in_minizinc[task] for task in subtasks_2])
+        + str([cp_solver.index_in_minizinc[task] for task in tasks_subset_2])
         + """;\n
-             var int: nb_preemption_subtasks;\n
+             var int: nb_preemption_tasks_subset;\n
              var int: nb_small_tasks;\n
-             constraint nb_preemption_subtasks=sum(i in 1..nb_task_problems)(sum(j in 2..nb_preemptive)(bool2int(d_preemptive[task_list_problems[i], j]>0)));\n
+             constraint nb_preemption_tasks_subset=sum(i in 1..nb_task_problems)(sum(j in 2..nb_preemptive)(bool2int(d_preemptive[task_list_problems[i], j]>0)));\n
              constraint nb_small_tasks=sum(i in 1..nb_task_problems)(sum(j in 1..nb_preemptive)(bool2int(d_preemptive[task_list_problems[i], j]>0 /\
              ((d_preemptive[task_list_problems[i], j]<=adur[task_list_problems[i]] div 20) \/ (d_preemptive[task_list_problems[i], j]==1 /\ adur[task_list_problems[i]]>10)))));\n
              """
@@ -213,10 +217,10 @@ def problem_constraints(
 
     s = define_second_part_objective(
         weights_=weights + [1000, 1000],
-        name_penalty_=name_penalty + ["nb_preemption_subtasks", "nb_small_tasks"],
+        name_penalty_=name_penalty + ["nb_preemption_tasks_subset", "nb_small_tasks"],
     )
     list_strings += s
-    for job in subtasks:
+    for job in tasks_subset:
         list_starts = current_solution.get_start_times_list(job)
         list_ends = current_solution.get_end_times_list(job)
         for j in range(len(list_starts)):
@@ -277,7 +281,7 @@ def problem_constraints(
             list_strings += cp_solver.constraint_task_to_mode(
                 task_id=job, mode=modes_dict[job]
             )
-        if job in subtasks:
+        if job in tasks_subset:
             continue
         list_starts = current_solution.get_start_times_list(job)
         list_ends = current_solution.get_end_times_list(job)

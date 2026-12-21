@@ -66,7 +66,7 @@ TIME_LIMIT_SUBSOLVER = 2
 
 
 @pytest.mark.parametrize(
-    "chaining, nb_changes, nb_usages, subtasks, subresources, fix_secondary_tasks_allocation",
+    "chaining, nb_changes, nb_usages, tasks_subset, subresources, fix_secondary_tasks_allocation",
     [
         (False, False, False, True, False, True),
         (True, False, True, True, False, False),
@@ -79,7 +79,7 @@ def test_lns_cpsat(
     chaining,
     nb_changes,
     nb_usages,
-    subtasks,
+    tasks_subset,
     subresources,
     fix_secondary_tasks_allocation,
 ):
@@ -101,7 +101,7 @@ def test_lns_cpsat(
         extractors.append(NbUsagesAllocationConstraintExtractor())
     if subresources:
         extractors.append(SubresourcesAllocationConstraintExtractor())
-    if subtasks:
+    if tasks_subset:
         extractors.append(
             SubtasksAllocationConstraintExtractor(
                 fix_secondary_tasks_allocation=fix_secondary_tasks_allocation
@@ -178,7 +178,7 @@ def test_lns_cpsat_subobjective(problem_multimode, subojective):
             chaining=True,
             nb_usages=True,
             nb_changes=True,
-            allocation_subtasks=False,
+            allocation_tasks_subset=False,
             allocation_subresources=True,
         ),
     ],
